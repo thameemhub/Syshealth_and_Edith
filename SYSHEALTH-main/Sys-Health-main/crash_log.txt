@@ -1,0 +1,16 @@
+=== MAIN THREAD CRASH ===
+Traceback (most recent call last):
+  File "C:\SYSHEALTH-UNISYS\SYSHEALTH-main\Sys-Health-main\main.py", line 220, in <module>
+    main()
+  File "C:\SYSHEALTH-UNISYS\SYSHEALTH-main\Sys-Health-main\main.py", line 94, in main
+    db = DatabaseManager(DATA_DIR)
+  File "C:\SYSHEALTH-UNISYS\SYSHEALTH-main\Sys-Health-main\engine\database.py", line 20, in __init__
+    self._init_all()
+  File "C:\SYSHEALTH-UNISYS\SYSHEALTH-main\Sys-Health-main\engine\database.py", line 28, in _init_all
+    self._init_records()
+  File "C:\SYSHEALTH-UNISYS\SYSHEALTH-main\Sys-Health-main\engine\database.py", line 98, in _init_records
+    con = self._conn(self._records_path)
+  File "C:\SYSHEALTH-UNISYS\SYSHEALTH-main\Sys-Health-main\engine\database.py", line 24, in _conn
+    return duckdb.connect(path)
+duckdb.duckdb.IOException: IO Error: File is already open in 
+C:\Users\Dell\AppData\Local\Programs\Python\Python310\python.exe (PID 17060)

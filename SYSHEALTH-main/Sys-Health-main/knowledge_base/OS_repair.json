@@ -1,0 +1,197 @@
+{
+  "knowledge_type": "OS_REPAIR",
+  "category": "Memory Management",
+  "version": "1.0.0",
+  "last_updated": "2025-01-01",
+  "issues": [
+    {
+      "id": "MEM_001",
+      "issue": "Memory Exhaustion - Critical RAM Usage",
+      "severity": "critical",
+      "symptoms": [
+        "RAM usage > 90% sustained for > 60 seconds",
+        "Pagefile / Virtual Memory spike > 80%",
+        "System freeze or micro-stutters",
+        "Application launch failures with OOM errors",
+        "Windows Event ID 2004 (Resource Exhaustion Warning)",
+        "Windows Event ID 2013 (Low Virtual Memory)",
+        "High Hard Fault/sec in Performance Monitor",
+        "Disk thrashing due to excessive paging"
+      ],
+      "root_causes": [
+        "Memory leak in user-space application",
+        "Kernel pool exhaustion (NonPagedPool or PagedPool)",
+        "Misconfigured or undersized virtual memory pagefile",
+        "Too many background services consuming RAM",
+        "Malware or crypto miner consuming memory silently",
+        "Large working set applications not releasing memory"
+      ],
+      "diagnostic_commands": [
+        "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 Name, WorkingSet64, CPU",
+        "Get-WmiObject Win32_OperatingSystem | Select-Object FreePhysicalMemory, TotalVisibleMemorySize",
+        "Get-Counter '\\Memory\\Available MBytes'",
+        "Get-Counter '\\Memory\\Pages/sec'",
+        "Get-Counter '\\Paging File(_Total)\\% Usage'"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "MEM_001_S1",
+          "name": "Force Garbage Collection on CLR Processes",
+          "description": "Trigger .NET garbage collection to free managed memory",
+          "command": "[System.GC]::Collect()",
+          "risk": "safe",
+          "expected_outcome": "Reduces managed heap memory in .NET applications"
+        },
+        {
+          "action_id": "MEM_001_S2",
+          "name": "Clear Windows Standby List",
+          "description": "Flush RAM standby cache to reclaim memory",
+          "command": "RAMMap.exe -Ew",
+          "risk": "safe",
+          "expected_outcome": "Frees standby list memory for active use"
+        },
+        {
+          "action_id": "MEM_001_S3",
+          "name": "Identify and Terminate Top Memory Consumer",
+          "description": "Kill the highest non-critical RAM consuming process",
+          "command": "$proc = Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 1; Stop-Process -Id $proc.Id -Force",
+          "risk": "moderate",
+          "expected_outcome": "Immediate RAM reclamation from top offender"
+        },
+        {
+          "action_id": "MEM_001_S4",
+          "name": "Suspend Non-Essential Background Services",
+          "description": "Pause non-critical background services temporarily",
+          "command": "Get-Service | Where-Object {$_.Status -eq 'Running' -and $_.StartType -eq 'Automatic'} | Where-Object {$_.Name -notmatch 'Winmgmt|EventLog|RpcSs|LanmanServer'} | Suspend-Service -PassThru",
+          "risk": "moderate",
+          "expected_outcome": "Reduces memory pressure from background services"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "MEM_001_R1",
+          "name": "Resize Pagefile Dynamically",
+          "description": "Increase virtual memory pagefile size",
+          "command": "$cs = Get-WmiObject Win32_ComputerSystem; $cs.AutomaticManagedPagefile = $false; $cs.Put()",
+          "risk": "high",
+          "requires_approval": true,
+          "reason": "Modifying pagefile settings requires system awareness; can degrade SSD lifespan"
+        },
+        {
+          "action_id": "MEM_001_R2",
+          "name": "Kill All Non-System Processes",
+          "description": "Emergency memory reclamation by killing all user processes",
+          "command": "Get-Process | Where-Object {$_.SessionId -ne 0} | Stop-Process -Force",
+          "risk": "critical",
+          "requires_approval": true,
+          "reason": "Will terminate all user applications without warning"
+        }
+      ],
+      "verification_steps": [
+        "RAM usage drops below 75% within 60 seconds",
+        "Pagefile usage normalizes below 50%",
+        "No new Event ID 2004/2013 entries in System log",
+        "Application responsiveness restored",
+        "Pages/sec counter drops below 5"
+      ],
+      "escalation_threshold": "If RAM remains above 90% after safe actions for > 3 minutes, escalate to risky actions with approval"
+    },
+    {
+      "id": "MEM_002",
+      "issue": "Memory Leak - Process Memory Continuously Growing",
+      "severity": "high",
+      "symptoms": [
+        "Single process WorkingSet growing > 50MB per hour without stabilizing",
+        "System RAM gradually exhausted over hours",
+        "Process private bytes increasing unbounded",
+        "Handle count of process continuously increasing",
+        "Windows Event ID 1000 - Application crash after prolonged run"
+      ],
+      "root_causes": [
+        "Heap memory allocated but never freed in application",
+        "COM object references not released",
+        "Circular references in .NET preventing GC",
+        "Native Win32 API handles not closed",
+        "Third-party DLL with known leak bug"
+      ],
+      "diagnostic_commands": [
+        "Get-Process | Select-Object Name, Id, @{N='PrivateMB';E={[math]::Round($_.PrivateMemorySize64/1MB,2)}}, Handles | Sort-Object PrivateMB -Descending | Select -First 10",
+        "Get-Counter '\\Process(*)\\Private Bytes' | Select-Object -ExpandProperty CounterSamples | Sort-Object CookedValue -Descending | Select -First 5"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "MEM_002_S1",
+          "name": "Restart Leaking Process Gracefully",
+          "description": "Graceful restart of the identified leaking process",
+          "command": "$proc = Get-Process -Name '{process_name}'; $proc.CloseMainWindow(); Start-Sleep 5; if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }",
+          "risk": "safe",
+          "expected_outcome": "Memory fully reclaimed, process restarted clean"
+        },
+        {
+          "action_id": "MEM_002_S2",
+          "name": "Log Leak Signature for Pattern Learning",
+          "description": "Record process memory trajectory for EDITH pattern database",
+          "command": "Get-Process '{process_name}' | Select-Object Name, Id, WorkingSet64, PrivateMemorySize64, HandleCount | Export-Csv 'C:\\EDITH\\logs\\leak_log.csv' -Append",
+          "risk": "safe",
+          "expected_outcome": "Leak data stored for future pattern detection"
+        }
+      ],
+      "risky_actions": [],
+      "verification_steps": [
+        "Process memory stabilizes after restart",
+        "Private bytes growth rate normalizes",
+        "Handle count of restarted process is baseline low",
+        "No recurrence within 30 minutes"
+      ]
+    },
+    {
+      "id": "MEM_003",
+      "issue": "Kernel Pool Exhaustion - NonPagedPool or PagedPool",
+      "severity": "critical",
+      "symptoms": [
+        "Windows Event ID 2019 - Nonpaged Pool Exhaustion",
+        "Windows Event ID 2020 - Paged Pool Exhaustion",
+        "BSOD with DRIVER_OVERRAN_STACK_BUFFER or POOL_CORRUPTION",
+        "System refuses new network connections",
+        "Kernel memory allocation failures in Event Log"
+      ],
+      "root_causes": [
+        "Faulty device driver leaking kernel pool",
+        "Third-party antivirus kernel filter driver leak",
+        "NIC driver or storage driver allocating but not freeing pool",
+        "Windows kernel driver bug"
+      ],
+      "diagnostic_commands": [
+        "Get-Counter '\\Memory\\Pool Nonpaged Bytes'",
+        "Get-Counter '\\Memory\\Pool Paged Bytes'",
+        "poolmon.exe (run from Windows Driver Kit)"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "MEM_003_S1",
+          "name": "Identify Pool-Leaking Driver via PoolMon Tag",
+          "description": "Analyze pool tag allocations to identify offending driver",
+          "command": "poolmon.exe /b /t",
+          "risk": "safe",
+          "expected_outcome": "Identifies driver tag with highest pool allocation"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "MEM_003_R1",
+          "name": "Disable Suspected Kernel Driver",
+          "description": "Disable identified leaking driver",
+          "command": "sc config '{driver_name}' start= disabled; sc stop '{driver_name}'",
+          "risk": "critical",
+          "requires_approval": true,
+          "reason": "Disabling wrong driver can cause BSOD or hardware failure"
+        }
+      ],
+      "verification_steps": [
+        "Pool Nonpaged Bytes stabilizes",
+        "No new Event ID 2019/2020",
+        "System accepts new connections normally"
+      ]
+    }
+  ]
+}

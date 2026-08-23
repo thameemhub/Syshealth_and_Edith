@@ -1,0 +1,250 @@
+{
+  "_meta": {
+    "version": "1.0.0",
+    "scope": "Electron Application Crash & Recovery Knowledge",
+    "applicability": "VS Code, Discord, Slack, Microsoft Teams (classic), Figma Desktop, Notion, Obsidian, GitHub Desktop, 1Password, WhatsApp Desktop, Zoom (Electron build)",
+    "standard": "Electron GitHub issues, individual app bug trackers, SRE field practice"
+  },
+
+  "electron_repairs": [
+
+    {
+      "id": "ELECTRON-001",
+      "issue": "Electron Main Process Crash",
+      "severity": "CRITICAL",
+      "symptoms": [
+        "Entire application window disappears without warning",
+        "No crash dialog shown",
+        "Process exits with non-zero code",
+        "Event ID 1000 in Application log",
+        "Minidump written to %APPDATA%/{AppName}/Crashpad/reports",
+        "Console shows 'Renderer process crashed' before exit"
+      ],
+      "root_causes": [
+        "Native Node.js module (.node file) incompatible with Electron version",
+        "IPC message serialization failure between main and renderer",
+        "Main process accessing renderer APIs directly (cross-process boundary violation)",
+        "Memory exhaustion in main process (event listener leak)",
+        "Crashpad handler catching unrecoverable crash"
+      ],
+      "safe_actions": [
+        "Restart application",
+        "Clear application crash reports directory",
+        "Rebuild native modules if developer environment",
+        "Disable optional native modules via app settings"
+      ],
+      "risky_actions": [
+        "Modify asar package (app corruption risk)",
+        "Patch native .node module binaries"
+      ],
+      "auto_commands": {
+        "clear_crash_reports_vscode": "Remove-Item -Recurse -Force \"$env:APPDATA\\Code\\Crashpad\"",
+        "clear_crash_reports_discord": "Remove-Item -Recurse -Force \"$env:APPDATA\\discord\\Crashpad\"",
+        "clear_crash_reports_slack": "Remove-Item -Recurse -Force \"$env:APPDATA\\Slack\\Crashpad\"",
+        "check_crash_dumps": "Get-ChildItem \"$env:APPDATA\\{AppName}\\Crashpad\\reports\" | Sort-Object LastWriteTime -Descending | Select-Object -First 5 Name, Length, LastWriteTime"
+      },
+      "verification": [
+        "Application launches and main window renders",
+        "No new minidump created in Crashpad directory",
+        "IPC channels functional (UI responds to actions)"
+      ]
+    },
+
+    {
+      "id": "ELECTRON-002",
+      "issue": "Electron Renderer Process Crash",
+      "severity": "HIGH",
+      "symptoms": [
+        "Application window goes blank or white",
+        "Error overlay: 'Renderer process crashed'",
+        "GPU process may also exit",
+        "Application partially functional (some panels work, others blank)",
+        "Memory usage was very high before crash"
+      ],
+      "root_causes": [
+        "V8 JavaScript heap exhausted (max ~1.5 GB default)",
+        "GPU acceleration fault in Chromium renderer",
+        "IPC message with unserializable object causing renderer fault",
+        "React or framework render error triggering unhandled rejection",
+        "WebAssembly module crash"
+      ],
+      "safe_actions": [
+        "Reload window (Ctrl+R within app if possible)",
+        "Close and reopen the affected panel/workspace",
+        "Clear renderer cache directory",
+        "Restart application"
+      ],
+      "risky_actions": [
+        "Increase V8 heap via --max-old-space-size flag (may mask leak)",
+        "Disable GPU acceleration (reduces performance)"
+      ],
+      "auto_commands": {
+        "reload_vscode_window": "code.exe --new-window",
+        "clear_vscode_cache": "Remove-Item -Recurse -Force \"$env:APPDATA\\Code\\Cache\"",
+        "clear_discord_cache": "Remove-Item -Recurse -Force \"$env:APPDATA\\discord\\Cache\"",
+        "clear_slack_cache": "Remove-Item -Recurse -Force \"$env:APPDATA\\Slack\\Cache\", \"$env:APPDATA\\Slack\\Service Worker\\CacheStorage\"",
+        "launch_vscode_no_gpu": "code.exe --disable-gpu",
+        "launch_discord_no_gpu": "Start-Process \"$env:LOCALAPPDATA\\Discord\\app-*\\Discord.exe\" -ArgumentList '--disable-gpu'"
+      },
+      "verification": [
+        "Application window renders content",
+        "GPU process memory normalized",
+        "User can interact with all UI elements"
+      ]
+    },
+
+    {
+      "id": "ELECTRON-003",
+      "issue": "VS Code Extension Host Crash",
+      "severity": "HIGH",
+      "symptoms": [
+        "Warning: 'Extension host terminated unexpectedly'",
+        "IntelliSense / autocomplete stops working",
+        "Language server stops responding",
+        "Debugger disconnects",
+        "Extensions sidebar shows all extensions as inactive",
+        "High CPU from extensionHost process before crash"
+      ],
+      "root_causes": [
+        "Specific extension throwing unhandled exception",
+        "Language server process (e.g. pylsp, tsserver) OOM",
+        "Extension activation order conflict",
+        "Extension using deprecated VS Code API",
+        "Workspace with too many files triggering watcher overload"
+      ],
+      "safe_actions": [
+        "Reload extension host via Command Palette (Developer: Restart Extension Host)",
+        "Launch VS Code with extensions disabled to confirm cause",
+        "Disable recently installed/updated extension",
+        "Reduce file watcher scope in settings"
+      ],
+      "risky_actions": [
+        "Delete all extension data (settings loss)",
+        "Modify extension source in .vscode/extensions directory"
+      ],
+      "auto_commands": {
+        "launch_vscode_no_ext": "code.exe --disable-extensions",
+        "clear_extension_cache": "Remove-Item -Recurse -Force \"$env:USERPROFILE\\.vscode\\extensions\\*.vsixcache\"",
+        "check_ext_host_log": "Get-Content \"$env:APPDATA\\Code\\logs\\*\\exthost*\" | Select-Object -Last 50",
+        "limit_file_watcher": "# Add to settings.json: {\"files.watcherExclude\": {\"**/node_modules/**\": true, \"**/.git/**\": true}}",
+        "clear_workspace_storage": "Remove-Item -Recurse -Force \"$env:APPDATA\\Code\\User\\workspaceStorage\""
+      },
+      "verification": [
+        "Extension host process running in Task Manager",
+        "IntelliSense provides completions within 5 seconds",
+        "No 'Extension host terminated' notification",
+        "Debugger connects successfully"
+      ]
+    },
+
+    {
+      "id": "ELECTRON-004",
+      "issue": "Discord Voice Engine Crash",
+      "severity": "HIGH",
+      "symptoms": [
+        "Voice calls drop unexpectedly",
+        "Cannot join voice channels (spinner then error)",
+        "discord_voice.exe crashes",
+        "Audio output works but microphone shows as inactive",
+        "WebRTC error in Discord Console (Ctrl+Shift+I)"
+      ],
+      "root_causes": [
+        "Discord voice module incompatible with audio driver version",
+        "Audio device disconnected while in call",
+        "Firewall blocking UDP ports for voice (UDP 50000-65535)",
+        "Incorrect audio subsystem selected (Legacy vs Standard vs Experimental)",
+        "Windows audio service (AudioSrv) in degraded state"
+      ],
+      "safe_actions": [
+        "Switch Discord audio subsystem (Settings > Voice > Audio Subsystem)",
+        "Restart Windows audio service",
+        "Reset voice settings to default in Discord",
+        "Clear Discord voice module and let it re-download"
+      ],
+      "risky_actions": [
+        "Modify Windows audio mixer (may affect all apps)",
+        "Open firewall ports manually (security consideration)"
+      ],
+      "auto_commands": {
+        "restart_audio_service": "Restart-Service -Name Audiosrv -Force",
+        "clear_discord_modules": "Remove-Item -Recurse -Force \"$env:APPDATA\\discord\\modules\\discord_voice\"",
+        "check_audio_service": "Get-Service Audiosrv | Select-Object Name, Status",
+        "flush_discord_install": "Remove-Item -Recurse -Force \"$env:APPDATA\\discord\\0.*\\modules\" -ErrorAction SilentlyContinue"
+      },
+      "verification": [
+        "discord_voice.exe running in Task Manager",
+        "Can join and speak in voice channel",
+        "Audio subsystem setting saved and stable"
+      ]
+    },
+
+    {
+      "id": "ELECTRON-005",
+      "issue": "Slack / Teams Message Sync Freeze",
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Messages not loading or stuck on spinner",
+        "Channels show unread count but no messages display",
+        "App reconnects repeatedly",
+        "WebSocket connection dropping and reconnecting",
+        "High CPU from background sync process"
+      ],
+      "root_causes": [
+        "Local message cache database corrupted",
+        "WebSocket connection blocked by proxy or VPN",
+        "Session token expired but app not prompting re-auth",
+        "Large workspace catching up after offline period"
+      ],
+      "safe_actions": [
+        "Clear Slack/Teams local cache",
+        "Sign out and sign back in",
+        "Check proxy / VPN configuration",
+        "Reload app (Ctrl+R)"
+      ],
+      "auto_commands": {
+        "clear_slack_cache": "Remove-Item -Recurse -Force \"$env:APPDATA\\Slack\\Cache\", \"$env:APPDATA\\Slack\\Local Storage\", \"$env:APPDATA\\Slack\\IndexedDB\"",
+        "clear_teams_cache": "Remove-Item -Recurse -Force \"$env:APPDATA\\Microsoft\\Teams\\Cache\", \"$env:APPDATA\\Microsoft\\Teams\\blob_storage\", \"$env:APPDATA\\Microsoft\\Teams\\databases\"",
+        "check_websocket_proxy": "netsh winhttp show proxy"
+      },
+      "verification": [
+        "Messages load in channels within 10 seconds",
+        "WebSocket stays connected for 5+ minutes",
+        "Unread counts accurate"
+      ]
+    },
+
+    {
+      "id": "ELECTRON-006",
+      "issue": "Electron App Workspace Corruption",
+      "severity": "HIGH",
+      "symptoms": [
+        "App opens but specific workspace/project fails to load",
+        "Blank panel where workspace content should appear",
+        "Error reading workspace configuration file",
+        "App crashes only when opening specific project",
+        "JSON parse error in app logs on workspace load"
+      ],
+      "root_causes": [
+        "Workspace state file corrupted by interrupted save",
+        "File path references in workspace file no longer valid",
+        "Cloud sync conflict creating invalid JSON",
+        "Schema version mismatch after app update"
+      ],
+      "safe_actions": [
+        "Open app without the problematic workspace",
+        "Manually edit/reset workspace config file",
+        "Restore workspace config from backup"
+      ],
+      "auto_commands": {
+        "reset_vscode_workspace": "Remove-Item \"$env:APPDATA\\Code\\User\\workspaceStorage\\*\" -Recurse -Force",
+        "backup_workspace_config": "Copy-Item \"$env:APPDATA\\{AppName}\\workspace.json\" \"$env:USERPROFILE\\Desktop\\workspace_backup.json\"",
+        "open_empty_vscode": "code.exe --new-window ."
+      },
+      "verification": [
+        "App opens new/different workspace without crash",
+        "File explorer panel loads content",
+        "No JSON parse errors in app developer console"
+      ]
+    }
+  ]
+}

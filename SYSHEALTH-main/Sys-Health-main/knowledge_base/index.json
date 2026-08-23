@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0.0",
+  "project": "SYSHEALTH+ — EDITH Knowledge Base",
+  "build_date": "2025-01-01",
+  "phase": "Phase 1 — App Runtime, OS Runtime, Recovery, Verification",
+  "target_platform": "Windows Desktop / Laptop",
+  "target_audience": "Mixed (Consumer + Developer / Power User)",
+  "autonomy_level": "Aggressive — full autonomous healing, no approval gates",
+
+  "file_index": [
+    {
+      "file": "applications/app_runtime.json",
+      "domain": "Application Runtime Knowledge",
+      "entry_count": 8,
+      "covers": [
+        "Chrome Renderer Crash",
+        "Chrome Memory Leak",
+        "Discord GPU Overload",
+        "VS Code Instability",
+        "Electron App Renderer Hang",
+        "Microsoft Office Crash",
+        "Steam / Game Launcher Crash",
+        "Application Crash Loop"
+      ]
+    },
+    {
+      "file": "os/os_runtime.json",
+      "domain": "OS Runtime Knowledge",
+      "entry_count": 8,
+      "covers": [
+        "Memory Exhaustion",
+        "CPU Runaway Process",
+        "GPU TDR Failure",
+        "Thermal Throttling",
+        "DNS Instability",
+        "NIC Instability",
+        "Windows Critical Service Crash",
+        "BSOD Precursor Pattern"
+      ]
+    },
+    {
+      "file": "recovery/recovery_workflows.json",
+      "domain": "Recovery Knowledge",
+      "entry_count": 10,
+      "covers": [
+        "Flush DNS and Reset Network Stack",
+        "Clear Standby RAM",
+        "Restart Display Driver",
+        "Kill Hung Renderer",
+        "Restart Network Adapter",
+        "Lower CPU Process Priority",
+        "Run SFC and DISM",
+        "Isolate Faulty Chrome Extension",
+        "Emergency Thermal Protection",
+        "Stop Application Crash Loop"
+      ]
+    },
+    {
+      "file": "verification/verification_rules.json",
+      "domain": "Verification Knowledge",
+      "entry_count": 10,
+      "global_thresholds": {
+        "ram_healthy_percent": 75,
+        "cpu_healthy_percent": 50,
+        "gpu_temp_healthy_celsius": 80,
+        "dns_latency_healthy_ms": 100,
+        "packet_loss_healthy_percent": 1
+      }
+    },
+    {
+      "file": "events/event_log_intelligence.json",
+      "domain": "Event Log Knowledge",
+      "entry_count": 10,
+      "event_ids_covered": [4101, 2004, 1014, 41, 6008, 1000, 1001, 1002, 7031, 7034]
+    }
+  ],
+
+  "cross_references": {
+    "APP_001": {"recovery": ["REC_004", "REC_008"], "verification": ["REC_VER_004"], "events": [1000, 1002]},
+    "APP_002": {"recovery": ["REC_002", "REC_008"], "verification": ["REC_VER_002", "REC_VER_008"], "events": [2004]},
+    "APP_003": {"recovery": ["REC_003"], "verification": ["REC_VER_003"], "events": [4101, 1000]},
+    "APP_004": {"recovery": ["REC_004"], "verification": ["REC_VER_004"], "events": [1000, 1002]},
+    "APP_005": {"recovery": ["REC_004"], "verification": ["REC_VER_004"], "events": [1002, 1000]},
+    "APP_006": {"recovery": ["REC_004", "REC_010"], "verification": ["REC_VER_004"], "events": [1000, 1001]},
+    "APP_007": {"recovery": ["REC_003", "REC_010"], "verification": ["REC_VER_003", "REC_VER_010"], "events": [1000, 4101]},
+    "APP_008": {"recovery": ["REC_010"], "verification": ["REC_VER_010"], "events": [1000, 1001, 1002]},
+    "OS_001": {"recovery": ["REC_002"], "verification": ["REC_VER_002"], "events": [2004]},
+    "OS_002": {"recovery": ["REC_006"], "verification": ["REC_VER_006"], "events": []},
+    "OS_003": {"recovery": ["REC_003"], "verification": ["REC_VER_003"], "events": [4101]},
+    "OS_004": {"recovery": ["REC_009"], "verification": ["REC_VER_009"], "events": []},
+    "OS_005": {"recovery": ["REC_001"], "verification": ["REC_VER_001"], "events": [1014]},
+    "OS_006": {"recovery": ["REC_005"], "verification": ["REC_VER_005"], "events": []},
+    "OS_007": {"recovery": ["REC_007"], "verification": ["REC_VER_007"], "events": [7031, 7034]},
+    "OS_008": {"recovery": ["REC_007"], "verification": ["REC_VER_007"], "events": [41, 6008, 1001]}
+  },
+
+  "phase_2_planned": [
+    "security/security_intelligence.json",
+    "forensic/forensic_analysis.json",
+    "prediction/prediction_rules.json",
+    "learning/historical_learning.json",
+    "hardware/hardware_authenticity.json",
+    "commands/command_library.json",
+    "escalation/escalation_rules.json",
+    "recommendations/maintenance_recommendations.json"
+  ],
+
+  "total_entries_phase1": {
+    "app_issues": 8,
+    "os_issues": 8,
+    "recovery_workflows": 10,
+    "verification_rules": 10,
+    "event_ids": 10,
+    "total": 46
+  }
+}

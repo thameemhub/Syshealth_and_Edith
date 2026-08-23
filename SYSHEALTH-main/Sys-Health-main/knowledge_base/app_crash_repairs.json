@@ -1,0 +1,486 @@
+{
+  "_meta": {
+    "version": "1.0.0",
+    "scope": "Universal Application Crash & Recovery Knowledge",
+    "applicability": "All Windows desktop applications — browsers, Electron apps, native Win32, .NET, Java, Python GUI",
+    "standard": "Derived from Microsoft Docs, GitHub issue trackers, Stack Overflow, and field SRE practice",
+    "last_updated": "2025"
+  },
+
+  "crash_patterns": [
+
+    {
+      "id": "APP-001",
+      "issue": "Renderer Process Crash",
+      "category": "Process",
+      "applies_to": ["Chrome", "Edge", "Electron", "VS Code", "Discord", "Slack", "Teams", "Figma", "Any Chromium-based app"],
+      "severity": "HIGH",
+      "symptoms": [
+        "Aw Snap / renderer crash page in browser",
+        "Application window goes white/blank and freezes",
+        "Process exits with code SIGSEGV or access violation",
+        "Event ID 1000 in Windows Application Event Log",
+        "GPU process termination in Task Manager",
+        "High VRAM consumption before crash",
+        "GPU TDR (Timeout Detection and Recovery) event"
+      ],
+      "root_causes": [
+        "GPU hardware acceleration instability with current driver",
+        "VRAM exhaustion causing GPU process to terminate",
+        "Renderer memory exhaustion (>2GB per renderer process)",
+        "Conflicting browser extensions or plugins injecting into renderer",
+        "Corrupted GPU shader cache",
+        "Outdated or incompatible GPU driver",
+        "Hardware-level GPU error (ECC memory fault)"
+      ],
+      "safe_actions": [
+        "Kill and restart the renderer subprocess (not the whole app)",
+        "Clear GPU shader cache directory",
+        "Clear application cache folder",
+        "Reduce number of open tabs or panels",
+        "Disable hardware acceleration via app settings flag"
+      ],
+      "risky_actions": [
+        "Kill GPU host process system-wide (affects all apps)",
+        "Modify registry for GPU TDR delay (requires restart)",
+        "Rollback GPU driver (requires system restart)"
+      ],
+      "auto_commands": {
+        "restart_renderer": "taskkill /F /FI \"IMAGENAME eq {app_renderer_process}\"",
+        "clear_chrome_gpu_cache": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\ShaderCache\"",
+        "clear_edge_gpu_cache": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\ShaderCache\"",
+        "clear_generic_cache": "Remove-Item -Recurse -Force \"$env:APPDATA\\{AppName}\\Cache\"",
+        "disable_gpu_flag_chrome": "Start chrome.exe --disable-gpu",
+        "disable_gpu_flag_electron": "app.commandLine.appendSwitch('disable-gpu')"
+      },
+      "verification": [
+        "Renderer process restarted and appears in Task Manager",
+        "GPU memory usage returned to baseline (<60% VRAM)",
+        "Application responds to user input within 5 seconds",
+        "No new Event ID 1000 in Application log for 60 seconds",
+        "GPU TDR counter not incrementing"
+      ],
+      "prevention": [
+        "Set GPU TDR delay to 8s via TdrDelay registry key",
+        "Keep GPU driver updated",
+        "Limit concurrent renderer processes"
+      ]
+    },
+
+    {
+      "id": "APP-002",
+      "issue": "Application Memory Exhaustion / OOM Crash",
+      "category": "Memory",
+      "applies_to": ["All applications", "Particularly: Chrome, VS Code, JetBrains IDEs, Java apps, Photoshop, AutoCAD"],
+      "severity": "HIGH",
+      "symptoms": [
+        "Application throws 'Out of Memory' error dialog",
+        "Process memory in Task Manager exceeds 1.5–4 GB",
+        "System RAM utilization above 90%",
+        "Windows pagefile activity spikes (disk thrashing)",
+        "Application becomes unresponsive before crashing",
+        "Event ID 2004 (Resource Exhaustion) in System log",
+        "Windows low memory notification balloon",
+        "OOM exception in application logs"
+      ],
+      "root_causes": [
+        "Memory leak in application (growing heap without GC collection)",
+        "Too many open documents, tabs, or workspace items",
+        "Extension or plugin accumulating memory without release",
+        "Large file loading without streaming (loading entire file into RAM)",
+        "Circular references preventing garbage collection",
+        "JVM or .NET heap not sized correctly",
+        "System RAM insufficient for workload"
+      ],
+      "safe_actions": [
+        "Trigger application-level garbage collection if exposed",
+        "Close unused tabs, documents, or panels",
+        "Disable memory-heavy extensions temporarily",
+        "Clear application memory cache via settings",
+        "Restart the specific worker/renderer process, not full app"
+      ],
+      "risky_actions": [
+        "Kill application process directly (data loss risk)",
+        "Modify JVM heap size flags (requires app restart)",
+        "Compress system memory via EmptyWorkingSet API (may cause instability)",
+        "Disable pagefile (data loss risk if OOM occurs)"
+      ],
+      "auto_commands": {
+        "check_process_memory": "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 Name, @{N='MB';E={[Math]::Round($_.WorkingSet64/1MB,1)}}",
+        "compress_process_memory": "[System.GC]::Collect()",
+        "kill_memory_hog": "taskkill /F /PID {pid}",
+        "clear_standby_list": "RAMMap.exe -Ew",
+        "check_pagefile": "Get-CimInstance Win32_PageFileUsage | Select-Object Name, CurrentUsage, AllocatedBaseSize"
+      },
+      "verification": [
+        "Application memory consumption reduced by >30%",
+        "System RAM utilization below 80%",
+        "Pagefile activity returned to normal",
+        "Application responds to input",
+        "No new OOM events in Event Log"
+      ],
+      "prevention": [
+        "Set process memory alerts at 80% threshold",
+        "Schedule periodic renderer/worker restarts for long-running sessions",
+        "Monitor heap growth rate trend"
+      ]
+    },
+
+    {
+      "id": "APP-003",
+      "issue": "Extension / Plugin Conflict Crash",
+      "category": "Extension",
+      "applies_to": ["Chrome", "Edge", "Firefox", "VS Code", "Obsidian", "Any extensible app"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Application crashes immediately after loading specific extension",
+        "Crash does not occur in safe/incognito mode",
+        "Extension process appears in crash dump",
+        "Application log shows DLL injection failure",
+        "Crash occurs after recent extension install or update",
+        "Multiple extensions competing for same API hook"
+      ],
+      "root_causes": [
+        "Extension using deprecated or removed API",
+        "Extension DLL conflict with app version",
+        "Extension consuming excessive memory",
+        "Malicious extension performing unsafe operations",
+        "Extension version mismatch after app update"
+      ],
+      "safe_actions": [
+        "Launch app in safe mode / disable all extensions",
+        "Binary-search disable extensions to isolate culprit",
+        "Clear extension cache and reload",
+        "Update all extensions to latest versions"
+      ],
+      "risky_actions": [
+        "Force-remove extension from profile directory (may corrupt profile)",
+        "Disable all extensions system-wide"
+      ],
+      "auto_commands": {
+        "launch_chrome_safe": "chrome.exe --disable-extensions",
+        "launch_vscode_safe": "code.exe --disable-extensions",
+        "list_chrome_extensions": "Get-ChildItem \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Extensions\"",
+        "clear_extension_cache": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Extension Cache\""
+      },
+      "verification": [
+        "Application launches successfully in safe mode",
+        "Identified conflicting extension disabled",
+        "Application stable for 5+ minutes post-fix"
+      ]
+    },
+
+    {
+      "id": "APP-004",
+      "issue": "Application Freeze / UI Hang (Not Responding)",
+      "category": "Hang",
+      "applies_to": ["All Windows applications"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Window title shows '(Not Responding)'",
+        "Application stops accepting input",
+        "CPU usage at 0% or 100% (deadlock or spinlock)",
+        "Thread count appears frozen in Task Manager",
+        "Event ID 1002 (Application Hang) in Application log",
+        "Ghost window in Windows UI compositor"
+      ],
+      "root_causes": [
+        "Deadlock in main UI thread waiting for background thread",
+        "Synchronous I/O blocking the UI thread",
+        "Infinite loop triggered by bad state",
+        "Database or file lock preventing progress",
+        "Network request with no timeout blocking UI"
+      ],
+      "safe_actions": [
+        "Wait 30 seconds for self-recovery",
+        "Send WM_CLOSE message (graceful close attempt)",
+        "If single document app — force close and offer recovery"
+      ],
+      "risky_actions": [
+        "taskkill /F — forced termination (data loss risk)",
+        "Kill child processes first then parent"
+      ],
+      "auto_commands": {
+        "check_hang": "Get-Process | Where-Object {$_.Responding -eq $false} | Select-Object Name, Id, CPU",
+        "graceful_close": "Stop-Process -Name {appname} -ErrorAction SilentlyContinue",
+        "force_kill": "taskkill /F /PID {pid}",
+        "generate_crash_dump": "procdump.exe -ma {pid} C:\\Logs\\hang_dump.dmp"
+      },
+      "verification": [
+        "Process no longer appears in Task Manager",
+        "Application relaunched successfully",
+        "Auto-save / recovery file offered on relaunch"
+      ]
+    },
+
+    {
+      "id": "APP-005",
+      "issue": "Application Startup Failure / Won't Launch",
+      "category": "Startup",
+      "applies_to": ["All Windows applications"],
+      "severity": "HIGH",
+      "symptoms": [
+        "Double-clicking app does nothing visible",
+        "Process briefly appears in Task Manager then exits",
+        "Error dialog on launch (VCRUNTIME missing, DLL not found)",
+        "Event ID 1000 immediately on launch",
+        "Application log shows initialization exception",
+        "Side-by-side configuration error",
+        "Missing .NET framework version error"
+      ],
+      "root_causes": [
+        "Missing Visual C++ Redistributable runtime",
+        "Corrupted application installation files",
+        "Corrupted user profile / app data",
+        "Missing dependency DLL",
+        "Incompatible OS version",
+        "Corrupted workspace or config file",
+        "Antivirus quarantining app executables"
+      ],
+      "safe_actions": [
+        "Delete and recreate user app data directory",
+        "Reset application settings to default",
+        "Run as Administrator once to repair permissions",
+        "Clear application temp files"
+      ],
+      "risky_actions": [
+        "Full uninstall and reinstall (data loss risk without backup)",
+        "Modify app installation directory permissions"
+      ],
+      "auto_commands": {
+        "reset_chrome_profile": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Preferences\"",
+        "reset_vscode_settings": "Remove-Item -Recurse -Force \"$env:APPDATA\\Code\\User\\settings.json\"",
+        "check_missing_dlls": "where.exe {dll_name}.dll",
+        "check_vcredist": "Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\VisualStudio\\*\\VC\\Runtimes\\* | Select-Object Version",
+        "run_as_admin": "Start-Process '{app_path}' -Verb RunAs",
+        "clear_temp": "Remove-Item -Recurse -Force \"$env:TEMP\\{appname}*\""
+      },
+      "verification": [
+        "Application launches without error dialog",
+        "Main window appears within 15 seconds",
+        "No new Event ID 1000 in Application log"
+      ]
+    },
+
+    {
+      "id": "APP-006",
+      "issue": "Application Update / Version Corruption",
+      "category": "Integrity",
+      "applies_to": ["All auto-updating applications — Chrome, VS Code, Discord, Slack, Zoom, Teams"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "App behaves erratically after recent update",
+        "Mixed version DLLs in installation directory",
+        "Update service stuck or looping",
+        "App reverts settings after each launch",
+        "Partial update left app in broken state"
+      ],
+      "root_causes": [
+        "Update process interrupted (power loss, force kill)",
+        "Insufficient disk space during update extraction",
+        "Antivirus blocking update file writes",
+        "Permissions preventing update service from writing"
+      ],
+      "safe_actions": [
+        "Trigger manual update check from app menu",
+        "Clear update cache and retry update",
+        "Pause and resume update service"
+      ],
+      "risky_actions": [
+        "Rollback to previous version (may break data compatibility)",
+        "Manual binary replacement"
+      ],
+      "auto_commands": {
+        "restart_update_service_chrome": "Restart-Service -Name gupdate -ErrorAction SilentlyContinue",
+        "clear_update_cache": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\{AppName}\\Update\"",
+        "check_disk_space": "Get-PSDrive C | Select-Object Used, Free",
+        "repair_install": "Start-Process 'msiexec.exe' -ArgumentList '/f {product_code}' -Verb RunAs"
+      },
+      "verification": [
+        "Application reports correct version in About dialog",
+        "No update errors in application log",
+        "App features functional post-update"
+      ]
+    },
+
+    {
+      "id": "APP-007",
+      "issue": "High CPU Usage / CPU Spike",
+      "category": "Performance",
+      "applies_to": ["All applications"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Process CPU in Task Manager continuously >80%",
+        "Fan speed increases, thermal throttling activates",
+        "Other applications slow down due to CPU starvation",
+        "System responsiveness degrades",
+        "Battery drains rapidly on laptops",
+        "Event log shows performance counter alerts"
+      ],
+      "root_causes": [
+        "Runaway background indexing or compilation task",
+        "Infinite loop triggered by bad input",
+        "Extension or plugin performing expensive computation on UI thread",
+        "Runaway search or file watcher",
+        "Crypto mining malware injected into process",
+        "Poorly optimized rendering loop"
+      ],
+      "safe_actions": [
+        "Reduce process priority to BelowNormal",
+        "Disable file watcher or indexing temporarily",
+        "Restart background worker process",
+        "Identify and disable expensive extension"
+      ],
+      "risky_actions": [
+        "Kill process (data loss)",
+        "Set process affinity to single core (may cause worse hangs)"
+      ],
+      "auto_commands": {
+        "reduce_priority": "Get-Process {appname} | ForEach-Object { $_.PriorityClass = 'BelowNormal' }",
+        "identify_cpu_thread": "procdump.exe -ma -c 90 {pid} C:\\Logs\\cpu_dump.dmp",
+        "check_top_cpu": "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Name, CPU, Id"
+      },
+      "verification": [
+        "Process CPU drops below 50%",
+        "System responsiveness restored",
+        "No thermal throttling events"
+      ]
+    },
+
+    {
+      "id": "APP-008",
+      "issue": "Network / API Connectivity Failure",
+      "category": "Network",
+      "applies_to": ["All networked applications — Teams, Slack, Discord, Chrome, Edge, any cloud app"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "App shows 'No internet connection' despite network being up",
+        "API calls fail with timeout or connection refused",
+        "TLS/SSL certificate errors on HTTPS connections",
+        "DNS resolution failing for app-specific domains",
+        "Proxy configuration not being honored",
+        "WebSocket connection drops repeatedly"
+      ],
+      "root_causes": [
+        "DNS cache poisoning or stale entry",
+        "Corporate proxy not configured in app",
+        "TLS certificate store corruption",
+        "Firewall rule blocking app-specific ports",
+        "Network adapter driver issue",
+        "IPv6 fallback causing routing confusion"
+      ],
+      "safe_actions": [
+        "Flush DNS cache",
+        "Reset Winsock stack",
+        "Configure proxy settings in app",
+        "Test with different network (hotspot)"
+      ],
+      "risky_actions": [
+        "Disable firewall (security risk)",
+        "Modify hosts file (system-wide impact)",
+        "Reset TCP/IP stack (brief network outage)"
+      ],
+      "auto_commands": {
+        "flush_dns": "ipconfig /flushdns",
+        "reset_winsock": "netsh winsock reset",
+        "reset_tcpip": "netsh int ip reset",
+        "check_connectivity": "Test-NetConnection -ComputerName 8.8.8.8 -Port 443",
+        "release_renew": "ipconfig /release && ipconfig /renew",
+        "check_proxy": "netsh winhttp show proxy"
+      },
+      "verification": [
+        "Test-NetConnection to app server succeeds",
+        "Application shows connected status",
+        "No TLS errors in app log"
+      ]
+    },
+
+    {
+      "id": "APP-009",
+      "issue": "File / Profile Corruption",
+      "category": "Data Integrity",
+      "applies_to": ["All applications with persistent user data — VS Code, Chrome, Firefox, JetBrains, Obsidian"],
+      "severity": "HIGH",
+      "symptoms": [
+        "Application crashes immediately on loading specific file",
+        "Settings reset to default unexpectedly",
+        "Recent files list corrupted or empty",
+        "Workspace/project fails to load",
+        "JSON parse error in application startup log",
+        "SQLite database corruption errors (Chrome profile, Firefox places.sqlite)"
+      ],
+      "root_causes": [
+        "Disk write interrupted mid-save (power loss, crash)",
+        "Disk bad sectors corrupting file data",
+        "File system journal corruption",
+        "Antivirus modifying app config files",
+        "Sync conflict from cloud storage (OneDrive, Dropbox)"
+      ],
+      "safe_actions": [
+        "Replace corrupted config with backup or default",
+        "Run CHKDSK to check disk integrity",
+        "Disable cloud sync for app data directory",
+        "SQLite: run PRAGMA integrity_check"
+      ],
+      "risky_actions": [
+        "Delete entire user profile (all settings lost)",
+        "Run disk repair on live OS volume"
+      ],
+      "auto_commands": {
+        "check_disk": "chkdsk C: /f /r",
+        "sqlite_repair": "sqlite3 {db_path} 'PRAGMA integrity_check'",
+        "restore_chrome_profile_backup": "Copy-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default.bak\" \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\"",
+        "reset_vscode_workspace": "Remove-Item \"$env:APPDATA\\Code\\User\\workspaceStorage\" -Recurse -Force",
+        "check_disk_smart": "wmic diskdrive get status"
+      },
+      "verification": [
+        "Application loads without crash",
+        "User data intact (bookmarks, settings visible)",
+        "No file system errors in CHKDSK output"
+      ]
+    },
+
+    {
+      "id": "APP-010",
+      "issue": "Permission / Access Denied Error",
+      "category": "Permissions",
+      "applies_to": ["All Windows applications"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Access Denied error when app tries to read/write files",
+        "Application fails to write to its own log directory",
+        "Registry access denied errors in Event Log",
+        "App cannot create temp files",
+        "UAC prompt unexpectedly blocked by policy"
+      ],
+      "root_causes": [
+        "Application not running with required elevation",
+        "File/folder ACL modified by admin or security policy",
+        "Antivirus or EDR tool blocking write access",
+        "User profile directory permissions changed",
+        "Windows Defender Controlled Folder Access blocking write"
+      ],
+      "safe_actions": [
+        "Run application as Administrator (one-time)",
+        "Grant current user write access to app data directory",
+        "Add app to Controlled Folder Access whitelist",
+        "Add app to antivirus exclusion list"
+      ],
+      "risky_actions": [
+        "Disable UAC system-wide",
+        "Grant full control to Everyone on system directories"
+      ],
+      "auto_commands": {
+        "run_as_admin": "Start-Process '{app_path}' -Verb RunAs",
+        "fix_appdata_permissions": "icacls \"$env:APPDATA\\{AppName}\" /grant \"%USERNAME%\":F /T",
+        "check_controlled_access": "Get-MpPreference | Select-Object EnableControlledFolderAccess",
+        "add_exclusion": "Add-MpPreference -ExclusionPath '{app_path}'"
+      },
+      "verification": [
+        "App writes to its data directory without errors",
+        "No Access Denied entries in application log",
+        "App functions normally under standard user account"
+      ]
+    }
+  ]
+}

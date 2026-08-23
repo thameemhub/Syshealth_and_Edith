@@ -1,0 +1,93 @@
+/* ── Global Reset ─────────────────────────────────────────────── */
+QMainWindow, QWidget#CentralWidget {
+    background-color: {{bg-primary}};
+    font-family: "{{font-sans}}";
+    color: {{text-primary}};
+}
+QLabel {
+    color: {{text-primary}};
+    font-family: "{{font-sans}}";
+    background: transparent;
+}
+/* ── Scroll Area ──────────────────────────────────────────────── */
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+QScrollBar:vertical {
+    background: transparent;
+    width: 6px;
+    margin: 0px;
+}
+QScrollBar::handle:vertical {
+    background: {{border-default}};
+    border-radius: 3px;
+    min-height: 24px;
+}
+QScrollBar::handle:vertical:hover {
+    background: {{text-secondary}};
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 6px;
+    margin: 0px;
+}
+QScrollBar::handle:horizontal {
+    background: {{border-default}};
+    border-radius: 3px;
+    min-width: 24px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: {{text-secondary}};
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+
+/* ── Custom Component Backdrops ────────────────────────────────── */
+QFrame#TopBar {
+    background-color: {{bg-surface}};
+    border-bottom: 1px solid {{border-default}};
+}
+QFrame#Sidebar {
+    background-color: {{bg-surface}};
+    border-right: 1px solid {{border-default}};
+}
+
+/* ── Navigation Buttons ───────────────────────────────────────── */
+QPushButton#NavBtn {
+    text-align: left;
+    padding-left: 20px;
+    border: none;
+    background: transparent;
+    color: {{text-secondary}};
+    font-size: 13px;
+    font-weight: 500;
+}
+QPushButton#NavBtn:hover {
+    background-color: {{bg-card}};
+    color: {{text-primary}};
+}
+QPushButton#NavBtn[active="true"] {
+    color: {{accent-cyan}};
+    border-left: 3px solid {{accent-cyan}};
+    background-color: rgba(0, 212, 255, 0.05);
+}
+QPushButton#NavBtn[collapsed="true"] {
+    text-align: center;
+    padding-left: 0;
+}
+
+/* ── Text Inputs & Forms ──────────────────────────────────────── */
+QLineEdit, QTextEdit {
+    background-color: {{bg-input}};
+    border: 1px solid {{border-default}};
+    color: {{text-primary}};
+    font-family: "{{font-sans}}";
+    font-size: 13px;
+    padding: 8px;
+    border-radius: 4px;
+}
+QLineEdit:focus, QTextEdit:focus {
+    border-bottom: 2px solid {{accent-cyan}};
+}

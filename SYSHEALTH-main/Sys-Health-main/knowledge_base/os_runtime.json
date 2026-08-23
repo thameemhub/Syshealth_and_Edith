@@ -1,0 +1,514 @@
+{
+  "schema_version": "1.0.0",
+  "domain": "OS Runtime Knowledge",
+  "target_platform": "Windows Desktop / Laptop",
+  "audience": "mixed",
+  "autonomy_level": "aggressive",
+  "last_updated": "2025-01-01",
+  "entries": [
+
+    {
+      "issue_id": "OS_001",
+      "issue_name": "Memory Exhaustion",
+      "category": "memory",
+      "severity": "CRITICAL",
+      "symptoms": [
+        "system becomes unresponsive",
+        "apps take very long to open",
+        "excessive disk activity (paging)",
+        "Windows shows low memory warning",
+        "processes terminated with out-of-memory error"
+      ],
+      "telemetry_conditions": {
+        "ram_usage_percent": ">92",
+        "page_file_usage_percent": ">80",
+        "available_ram_mb": "<200",
+        "hard_fault_rate_per_sec": ">100"
+      },
+      "event_ids": [2004],
+      "root_causes": [
+        "memory leak in running process",
+        "too many applications open simultaneously",
+        "insufficient physical RAM for workload",
+        "page file too small or on slow drive",
+        "kernel memory pool exhaustion"
+      ],
+      "safe_actions": [
+        "clear_standby_memory_list",
+        "identify_and_kill_top_memory_process",
+        "trigger_garbage_collection_in_managed_runtimes",
+        "suspend_non_critical_background_services"
+      ],
+      "risky_actions": [
+        "force_kill_memory_leaking_process",
+        "resize_pagefile_dynamically",
+        "emergency_kill_lowest_priority_apps"
+      ],
+      "rollback_actions": [
+        "restore_killed_services",
+        "reset_pagefile_to_system_managed"
+      ],
+      "verification_rules": [
+        "available_ram > 500mb",
+        "hard_fault_rate < 10/sec",
+        "page_file_usage < 50%"
+      ],
+      "escalation_rules": [
+        "if ram_usage returns to >90% within 10min: identify leak process and terminate",
+        "if pagefile exhausted: recommend adding more RAM"
+      ],
+      "prediction_rules": [
+        "if ram_growth_rate > 200mb/10min: predict exhaustion within 30min",
+        "if available_ram < 400mb: warn critical threshold approaching"
+      ],
+      "recommendations": [
+        "Upgrade RAM if regularly running above 80%",
+        "Enable automatic page file management",
+        "Use Task Manager to identify memory-hungry processes",
+        "Restart PC daily if running memory-intensive workloads"
+      ],
+      "plain_english": {
+        "consumer": "Your computer ran out of memory, causing everything to slow to a crawl. EDITH has freed up memory by closing unnecessary background tasks.",
+        "technical": "Physical RAM exhaustion with heavy pagefile activity. Hard fault rate exceeded threshold. EDITH cleared standby list, terminated top memory consumer, and reclaimed working set."
+      }
+    },
+
+    {
+      "issue_id": "OS_002",
+      "issue_name": "CPU Runaway Process",
+      "category": "cpu",
+      "severity": "HIGH",
+      "symptoms": [
+        "CPU at 100% sustained for more than 2 minutes",
+        "system fan spins at maximum speed",
+        "all applications become laggy",
+        "single process consuming > 60% CPU in Task Manager"
+      ],
+      "telemetry_conditions": {
+        "cpu_usage_percent": ">95",
+        "single_process_cpu_percent": ">60",
+        "cpu_queue_length": ">10",
+        "sustained_duration_sec": ">120"
+      },
+      "event_ids": [],
+      "root_causes": [
+        "infinite loop or deadlock in application",
+        "Windows Update performing background indexing",
+        "antivirus full scan running unexpectedly",
+        "malware or cryptominer consuming CPU",
+        "runaway service or driver"
+      ],
+      "safe_actions": [
+        "lower_process_priority_to_below_normal",
+        "identify_top_cpu_process_and_alert",
+        "pause_windows_update_temporarily",
+        "suspend_antivirus_scheduled_scan"
+      ],
+      "risky_actions": [
+        "force_kill_runaway_process",
+        "stop_non_critical_windows_services"
+      ],
+      "rollback_actions": [
+        "restore_process_priority",
+        "resume_windows_update"
+      ],
+      "verification_rules": [
+        "cpu_usage < 50% at idle",
+        "cpu_queue_length < 3",
+        "no_single_process_above_30%_sustained"
+      ],
+      "escalation_rules": [
+        "if cpu_100%_persists_after_priority_lowering: kill process",
+        "if process matches cryptominer signature: flag as security threat"
+      ],
+      "prediction_rules": [
+        "if cpu_usage > 85% sustained 5min with no user-initiated task: investigate cause"
+      ],
+      "recommendations": [
+        "Schedule Windows Update and antivirus scans during off-hours",
+        "Monitor startup programs using Task Manager",
+        "Consider upgrading CPU if consistently at high load"
+      ],
+      "plain_english": {
+        "consumer": "A program is using almost all of your computer's processing power, making everything else slow. EDITH has reduced its priority so your PC can breathe again.",
+        "technical": "Sustained CPU saturation detected. Single process CPU monopolization identified. EDITH applied below-normal priority, investigated cause, and initiated kill if criteria met."
+      }
+    },
+
+    {
+      "issue_id": "OS_003",
+      "issue_name": "GPU TDR Failure (Driver Timeout)",
+      "category": "gpu",
+      "severity": "HIGH",
+      "symptoms": [
+        "screen goes black momentarily",
+        "display driver resets and recovers",
+        "Windows notification: display driver stopped responding",
+        "visual artifacts on screen",
+        "game or GPU-intensive app crashes"
+      ],
+      "telemetry_conditions": {
+        "gpu_temp_celsius": ">88",
+        "vram_usage_percent": ">95",
+        "gpu_tdr_count_per_hour": ">1"
+      },
+      "event_ids": [4101],
+      "root_causes": [
+        "VRAM exhaustion under heavy rendering load",
+        "GPU thermal throttling from poor cooling",
+        "outdated or buggy GPU driver",
+        "overclocked GPU unstable under load",
+        "PCIe lane bandwidth issue"
+      ],
+      "safe_actions": [
+        "restart_display_driver_soft_reset",
+        "reduce_gpu_load_by_lowering_app_quality",
+        "kill_secondary_gpu_processes",
+        "clear_gpu_shader_cache"
+      ],
+      "risky_actions": [
+        "reinstall_gpu_driver_ddu",
+        "disable_gpu_overclock",
+        "increase_tdr_timeout_registry"
+      ],
+      "rollback_actions": [
+        "restore_gpu_overclock_settings",
+        "revert_tdr_timeout_to_default"
+      ],
+      "verification_rules": [
+        "no_event_4101_for_30min",
+        "gpu_temp < 80 celsius",
+        "vram_usage < 85%",
+        "display_stable_30min"
+      ],
+      "escalation_rules": [
+        "if tdr_count > 3/hour: recommend driver reinstall",
+        "if gpu_temp > 95 celsius: warn hardware damage risk, recommend immediate shutdown"
+      ],
+      "prediction_rules": [
+        "if gpu_temp > 85 AND vram > 90%: predict TDR within 5min",
+        "if tdr_frequency increasing over days: predict driver or hardware failure"
+      ],
+      "recommendations": [
+        "Clean GPU heatsink and replace thermal paste annually",
+        "Keep GPU drivers updated to latest WHQL release",
+        "Remove GPU overclock if TDRs persist",
+        "Ensure adequate PC case airflow"
+      ],
+      "plain_english": {
+        "consumer": "Your graphics card temporarily froze and restarted itself. This usually happens when it gets too hot or runs out of graphics memory. EDITH has reduced the load to prevent it happening again.",
+        "technical": "GPU TDR event detected via Event ID 4101. VRAM pressure and thermal conditions exceed thresholds. EDITH soft-reset display driver, cleared shader cache, and applied GPU load reduction."
+      }
+    },
+
+    {
+      "issue_id": "OS_004",
+      "issue_name": "Thermal Throttling",
+      "category": "thermal",
+      "severity": "MEDIUM",
+      "symptoms": [
+        "CPU/GPU performance drops suddenly under load",
+        "CPU frequency drops below base clock",
+        "fan at maximum speed with performance degradation",
+        "laptop feels extremely hot to touch",
+        "benchmarks show performance regression"
+      ],
+      "telemetry_conditions": {
+        "cpu_temp_celsius": ">90",
+        "gpu_temp_celsius": ">85",
+        "cpu_frequency_vs_max_percent": "<60",
+        "throttle_reason": "thermal"
+      },
+      "event_ids": [],
+      "root_causes": [
+        "dust-clogged heatsink or vents",
+        "dried-out thermal paste",
+        "high ambient room temperature",
+        "power plan set to performance in confined space",
+        "blocked laptop cooling vents"
+      ],
+      "safe_actions": [
+        "switch_power_plan_to_balanced",
+        "reduce_cpu_max_processor_state_to_80pct",
+        "close_background_cpu_intensive_tasks",
+        "alert_user_to_improve_physical_ventilation"
+      ],
+      "risky_actions": [
+        "force_reduce_cpu_multiplier_via_throttlestop",
+        "disable_turbo_boost_temporarily"
+      ],
+      "rollback_actions": [
+        "restore_performance_power_plan",
+        "re-enable_turbo_boost"
+      ],
+      "verification_rules": [
+        "cpu_temp < 80 celsius after 5min",
+        "cpu_frequency_at_or_near_max",
+        "no_throttle_events_10min"
+      ],
+      "escalation_rules": [
+        "if temp stays above 90 after load reduction: warn hardware cleaning needed urgently",
+        "if cpu_temp > 100 celsius: initiate emergency shutdown sequence"
+      ],
+      "prediction_rules": [
+        "if cpu_temp > 85 sustained 3min: predict throttle onset within 2min",
+        "if thermal margin declining over weeks: predict heatsink degradation"
+      ],
+      "recommendations": [
+        "Clean PC/laptop vents with compressed air every 3-6 months",
+        "Replace thermal paste every 2-3 years",
+        "Use laptop on hard flat surfaces for proper airflow",
+        "Consider a laptop cooling pad for extended sessions"
+      ],
+      "plain_english": {
+        "consumer": "Your computer is getting too hot and slowing itself down to avoid damage. EDITH has reduced its workload. Please make sure the vents aren't blocked.",
+        "technical": "Thermal throttle event confirmed. CPU frequency reduced below base clock due to junction temperature exceeding safe threshold. EDITH applied power plan reduction and notified user of physical intervention required."
+      }
+    },
+
+    {
+      "issue_id": "OS_005",
+      "issue_name": "DNS Instability",
+      "category": "network",
+      "severity": "MEDIUM",
+      "symptoms": [
+        "websites fail to load despite internet connection",
+        "DNS lookup errors in browser",
+        "intermittent connection to online services",
+        "ping to IP works but domain names fail"
+      ],
+      "telemetry_conditions": {
+        "dns_resolution_latency_ms": ">500",
+        "dns_failure_rate_percent": ">10",
+        "dns_timeout_count_per_min": ">3"
+      },
+      "event_ids": [1014],
+      "root_causes": [
+        "DNS cache corruption",
+        "ISP DNS server degraded or unreachable",
+        "incorrect DNS server configured by DHCP",
+        "malware redirecting DNS queries",
+        "VPN DNS leak or conflict"
+      ],
+      "safe_actions": [
+        "flush_dns_cache",
+        "reset_winsock_catalog",
+        "switch_to_cloudflare_1_1_1_1_dns",
+        "release_and_renew_ip_address"
+      ],
+      "risky_actions": [
+        "disable_ipv6_to_force_ipv4_dns",
+        "reset_tcp_ip_stack"
+      ],
+      "rollback_actions": [
+        "restore_isp_dns_settings",
+        "re-enable_ipv6"
+      ],
+      "verification_rules": [
+        "dns_resolution_latency < 100ms",
+        "dns_failure_rate < 1%",
+        "10_successful_domain_resolutions_in_sequence"
+      ],
+      "escalation_rules": [
+        "if flush_dns fails: reset full winsock",
+        "if DNS resolves but wrong IPs returned: flag as potential malware"
+      ],
+      "prediction_rules": [
+        "if dns_failure_rate > 5% sustained 5min: predict full DNS outage within 15min"
+      ],
+      "recommendations": [
+        "Use reliable DNS servers like 1.1.1.1 or 8.8.8.8",
+        "Disable VPN when not needed to avoid DNS conflicts",
+        "Restart router if DNS issues persist after EDITH recovery"
+      ],
+      "plain_english": {
+        "consumer": "Your computer can't look up website addresses correctly, which is why pages aren't loading. EDITH has reset the DNS system and switched to a faster, more reliable service.",
+        "technical": "DNS resolution failure rate exceeded threshold. Event 1014 logged. EDITH flushed DNS cache, reset Winsock, and configured Cloudflare 1.1.1.1 as fallback resolver."
+      }
+    },
+
+    {
+      "issue_id": "OS_006",
+      "issue_name": "NIC Instability / Network Adapter Drop",
+      "category": "network",
+      "severity": "HIGH",
+      "symptoms": [
+        "internet connection drops randomly",
+        "network adapter shows as disconnected briefly",
+        "high packet loss or latency spikes",
+        "Windows network troubleshooter finds adapter issues"
+      ],
+      "telemetry_conditions": {
+        "packet_loss_percent": ">5",
+        "nic_reset_count_per_hour": ">2",
+        "network_latency_ms": ">200"
+      },
+      "event_ids": [],
+      "root_causes": [
+        "NIC driver bug causing adapter reset",
+        "power management putting NIC to sleep",
+        "Wi-Fi driver conflict with Windows update",
+        "faulty ethernet cable or port",
+        "router DHCP lease conflict"
+      ],
+      "safe_actions": [
+        "disable_nic_power_management_sleep",
+        "reset_network_adapter",
+        "renew_dhcp_lease",
+        "switch_wifi_channel_if_congested"
+      ],
+      "risky_actions": [
+        "reinstall_nic_driver",
+        "reset_full_tcp_ip_stack"
+      ],
+      "rollback_actions": [
+        "restore_nic_driver_previous_version",
+        "re-enable_power_management_if_needed"
+      ],
+      "verification_rules": [
+        "packet_loss < 1% over 60sec",
+        "no_nic_reset_in_30min",
+        "latency < 50ms to gateway"
+      ],
+      "escalation_rules": [
+        "if nic_resets persist after driver reinstall: suspect hardware failure",
+        "if packet loss > 20%: recommend cable or router check"
+      ],
+      "prediction_rules": [
+        "if nic_reset_count increasing daily: predict adapter failure within days"
+      ],
+      "recommendations": [
+        "Disable 'Allow the computer to turn off this device to save power' in NIC properties",
+        "Update NIC drivers quarterly",
+        "Try a different ethernet port or cable if drops persist"
+      ],
+      "plain_english": {
+        "consumer": "Your internet connection is dropping because your network adapter is resetting itself. EDITH has adjusted the settings to keep it connected.",
+        "technical": "NIC instability detected. Repeated adapter resets causing packet loss. EDITH disabled power management sleep, reset adapter, and renewed DHCP lease."
+      }
+    },
+
+    {
+      "issue_id": "OS_007",
+      "issue_name": "Windows Critical Service Crash",
+      "category": "services",
+      "severity": "CRITICAL",
+      "symptoms": [
+        "Windows feature stops working suddenly",
+        "service listed as Stopped in services.msc",
+        "dependent apps crash because service unavailable",
+        "Event Viewer shows service terminated unexpectedly"
+      ],
+      "telemetry_conditions": {
+        "service_state": "stopped_unexpectedly",
+        "service_restart_attempts": ">3",
+        "dependent_process_failures": ">1"
+      },
+      "event_ids": [7031, 7034],
+      "root_causes": [
+        "service binary corrupted by failed update",
+        "dependency service not running",
+        "resource exhaustion causing service termination",
+        "conflicting software interfering with service",
+        "malware terminating Windows services"
+      ],
+      "safe_actions": [
+        "restart_service_automatically",
+        "check_and_start_dependency_services",
+        "check_service_binary_integrity",
+        "set_service_recovery_options_to_auto_restart"
+      ],
+      "risky_actions": [
+        "repair_service_via_sfc_scannow",
+        "re-register_service_dll"
+      ],
+      "rollback_actions": [
+        "restore_service_from_previous_windows_image"
+      ],
+      "verification_rules": [
+        "service_running_and_stable_10min",
+        "dependent_apps_functional",
+        "no_service_error_events_15min"
+      ],
+      "escalation_rules": [
+        "if service crashes repeatedly: run sfc /scannow",
+        "if multiple services crashing simultaneously: suspect malware or OS corruption"
+      ],
+      "prediction_rules": [
+        "if service_restart_count > 2/hr: predict instability escalation"
+      ],
+      "recommendations": [
+        "Keep Windows fully updated",
+        "Run System File Checker monthly",
+        "Investigate third-party software that may interfere with system services"
+      ],
+      "plain_english": {
+        "consumer": "An important Windows background program crashed. EDITH has restarted it automatically so things work normally again.",
+        "technical": "Critical Windows service terminated unexpectedly. EDITH detected via service monitor, restarted service, validated dependencies, and configured auto-recovery on future failures."
+      }
+    },
+
+    {
+      "issue_id": "OS_008",
+      "issue_name": "BSOD Precursor Pattern",
+      "category": "bsod",
+      "severity": "CRITICAL",
+      "symptoms": [
+        "increasing system instability over hours",
+        "multiple non-critical errors in Event Viewer",
+        "micro-freezes every few minutes",
+        "system performance degrading progressively",
+        "multiple hardware-related events logged"
+      ],
+      "telemetry_conditions": {
+        "event_error_rate_per_hour": ">20",
+        "micro_freeze_count_per_hour": ">5",
+        "kernel_exception_count": ">3"
+      },
+      "event_ids": [41, 6008, 1001],
+      "root_causes": [
+        "failing RAM producing intermittent errors",
+        "driver conflict building towards kernel panic",
+        "SSD failing causing read errors",
+        "overheating approaching critical threshold",
+        "corrupted system files accumulating errors"
+      ],
+      "safe_actions": [
+        "alert_user_bsod_risk_imminent",
+        "back_up_unsaved_work_reminder",
+        "reduce_system_load_immediately",
+        "collect_minidump_and_event_logs"
+      ],
+      "risky_actions": [
+        "run_memory_diagnostic_tool",
+        "run_chkdsk_on_system_drive",
+        "run_sfc_scannow"
+      ],
+      "rollback_actions": [
+        "restore_system_to_last_stable_checkpoint"
+      ],
+      "verification_rules": [
+        "no_bsod_for_2hr_after_intervention",
+        "error_rate < 5/hr",
+        "system_stable_under_load"
+      ],
+      "escalation_rules": [
+        "if bsod_occurs: collect minidump, analyze stop code",
+        "if ram_errors_found: recommend immediate RAM replacement"
+      ],
+      "prediction_rules": [
+        "if event_error_rate > 15/hr AND kernel_exceptions > 2: predict BSOD within 1hr with high confidence"
+      ],
+      "recommendations": [
+        "Run Windows Memory Diagnostic immediately",
+        "Check SSD health with CrystalDiskInfo",
+        "Update all drivers before next boot",
+        "Create a system restore point now"
+      ],
+      "plain_english": {
+        "consumer": "Your computer is showing warning signs of a serious crash (blue screen). EDITH has detected this early and is taking action. Please save your work now.",
+        "technical": "BSOD precursor pattern identified. Elevated kernel exception rate and hardware error events trending upward. EDITH reducing system load, collecting diagnostics, and alerting user."
+      }
+    }
+  ]
+}

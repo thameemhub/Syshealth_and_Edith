@@ -1,0 +1,724 @@
+{
+  "_meta": {
+    "version": "1.0.0",
+    "scope": "Canonical Verification Rules — Post-Repair Confirmation Logic",
+    "derived_from": [
+      "cpu_repairs.json",
+      "gpu_repairs.json",
+      "OS_repair.json (memory)",
+      "memory_repairs.json",
+      "network_repairs.json",
+      "browser_repairs.json",
+      "electron_repairs.json",
+      "app_crash_repairs.json"
+    ],
+    "last_updated": "2025-01-01",
+    "purpose": "Defines pass/fail conditions, evaluation commands, time windows, and escalation thresholds for confirming that a repair action succeeded. Each rule maps back to one or more issue IDs."
+  },
+
+  "global_thresholds": {
+    "verification_timeout_seconds": 120,
+    "max_retries_before_escalate": 2,
+    "polling_interval_seconds": 10,
+    "default_stabilization_window_seconds": 300,
+    "severity_escalation_delay_seconds": {
+      "critical": 180,
+      "high": 300,
+      "medium": 600
+    }
+  },
+
+  "verification_rules": [
+
+    {
+      "rule_id": "VR-CPU-001",
+      "category": "CPU",
+      "name": "CPU Utilization Normalized After Runaway Process Fix",
+      "trigger_issue_ids": ["CPU_001"],
+      "trigger_action_ids": ["CPU_001_S1", "CPU_001_S2", "CPU_001_S3", "CPU_001_S4", "CPU_001_S5", "CPU_001_R1"],
+      "metric": "CPU total utilization percent",
+      "evaluation_command": "Get-Counter '\\Processor(_Total)\\% Processor Time' -SampleInterval 5 -MaxSamples 3 | Select-Object -ExpandProperty CounterSamples | Measure-Object CookedValue -Average | Select-Object -ExpandProperty Average",
+      "pass_condition": "value < 60",
+      "threshold": 60,
+      "unit": "%",
+      "time_window_seconds": 30,
+      "check_count": 3,
+      "failure_action": "escalate",
+      "severity_if_failed": "critical",
+      "notes": "CPU must sustain below 60% for 30 seconds. Single-sample pass not sufficient."
+    },
+
+    {
+      "rule_id": "VR-CPU-002",
+      "category": "CPU",
+      "name": "Processor Queue Length Cleared",
+      "trigger_issue_ids": ["CPU_001"],
+      "trigger_action_ids": ["CPU_001_S1", "CPU_001_S4", "CPU_001_S5"],
+      "metric": "Processor Queue Length",
+      "evaluation_command": "Get-Counter '\\System\\Processor Queue Length' | Select-Object -ExpandProperty CounterSamples | Select-Object -ExpandProperty CookedValue",
+      "pass_condition": "value < 5",
+      "threshold": 5,
+      "unit": "threads",
+      "time_window_seconds": 30,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "high",
+      "notes": "Queue > 10 indicates CPU still saturated despite priority change."
+    },
+
+    {
+      "rule_id": "VR-CPU-003",
+      "category": "CPU",
+      "name": "No New Runaway Process Detected",
+      "trigger_issue_ids": ["CPU_001"],
+      "trigger_action_ids": ["CPU_001_S4", "CPU_001_R1"],
+      "metric": "Max single-process CPU percent",
+      "evaluation_command": "Get-Process | Sort-Object CPU -Descending | Select-Object -First 1 -ExpandProperty CPU",
+      "pass_condition": "no process exceeds 85% sustained for > 60 seconds",
+      "threshold": 85,
+      "unit": "%",
+      "time_window_seconds": 300,
+      "check_count": 6,
+      "failure_action": "alert",
+      "severity_if_failed": "high",
+      "notes": "Monitor for 5-minute window after process kill to detect re-spawn."
+    },
+
+    {
+      "rule_id": "VR-CPU-004",
+      "category": "CPU",
+      "name": "System Interrupt CPU Usage Normal",
+      "trigger_issue_ids": ["CPU_002"],
+      "trigger_action_ids": ["CPU_002_S1", "CPU_002_S2"],
+      "metric": "System Interrupts CPU percent",
+      "evaluation_command": "Get-Counter '\\Processor(_Total)\\% Interrupt Time' | Select-Object -ExpandProperty CounterSamples | Select-Object -ExpandProperty CookedValue",
+      "pass_condition": "value < 2",
+      "threshold": 2,
+      "unit": "%",
+      "time_window_seconds": 60,
+      "check_count": 3,
+      "failure_action": "escalate",
+      "severity_if_failed": "high",
+      "notes": "Persistent interrupt CPU > 5% means hardware DPC source not resolved."
+    },
+
+    {
+      "rule_id": "VR-CPU-005",
+      "category": "CPU",
+      "name": "CPU Temperature Below Throttle Threshold",
+      "trigger_issue_ids": ["CPU_003"],
+      "trigger_action_ids": ["CPU_003_S1", "CPU_003_S2"],
+      "metric": "CPU temperature (Celsius)",
+      "evaluation_command": "Get-WmiObject MSAcpi_ThermalZoneTemperature -Namespace 'root/WMI' | Select-Object @{N='TempC';E={($_.CurrentTemperature - 2732) / 10}} | Measure-Object TempC -Average | Select-Object -ExpandProperty Average",
+      "pass_condition": "value < 80",
+      "threshold": 80,
+      "unit": "°C",
+      "time_window_seconds": 60,
+      "check_count": 3,
+      "failure_action": "escalate",
+      "severity_if_failed": "high",
+      "notes": "Intel throttle onset at 90°C, AMD at 95°C. Pass target is 80°C to have thermal headroom."
+    },
+
+    {
+      "rule_id": "VR-CPU-006",
+      "category": "CPU",
+      "name": "CPU Frequency Stable at Base Clock",
+      "trigger_issue_ids": ["CPU_003"],
+      "trigger_action_ids": ["CPU_003_S1", "CPU_003_S2"],
+      "metric": "CPU Performance Percent (proxy for clock ratio)",
+      "evaluation_command": "Get-Counter '\\Processor Information(_Total)\\% Processor Performance' | Select-Object -ExpandProperty CounterSamples | Select-Object -ExpandProperty CookedValue",
+      "pass_condition": "value > 80",
+      "threshold": 80,
+      "unit": "%",
+      "time_window_seconds": 60,
+      "check_count": 2,
+      "failure_action": "warn",
+      "severity_if_failed": "medium",
+      "notes": "< 80% under load indicates thermal throttle still active."
+    },
+
+    {
+      "rule_id": "VR-MEM-001",
+      "category": "Memory",
+      "name": "System RAM Utilization Below Critical",
+      "trigger_issue_ids": ["MEM_001", "MEM-001"],
+      "trigger_action_ids": ["MEM_001_S1", "MEM_001_S2", "MEM_001_S3", "MEM_001_S4"],
+      "metric": "RAM utilization percent",
+      "evaluation_command": "Get-CimInstance Win32_OperatingSystem | Select-Object @{N='UsedPct';E={[Math]::Round((($_.TotalVisibleMemorySize - $_.FreePhysicalMemory) / $_.TotalVisibleMemorySize) * 100, 1)}} | Select-Object -ExpandProperty UsedPct",
+      "pass_condition": "value < 80",
+      "threshold": 80,
+      "unit": "%",
+      "time_window_seconds": 60,
+      "check_count": 2,
+      "failure_action": "escalate",
+      "severity_if_failed": "critical",
+      "notes": "Must drop below 80% within 60s of action. If stuck above 90% after 3 min, escalate to risky actions."
+    },
+
+    {
+      "rule_id": "VR-MEM-002",
+      "category": "Memory",
+      "name": "Pagefile Activity Normalized",
+      "trigger_issue_ids": ["MEM_001", "MEM_003", "MEM-001", "MEM-003"],
+      "trigger_action_ids": ["MEM_001_S1", "MEM_001_S2", "MEM_001_S3"],
+      "metric": "Pagefile usage percent",
+      "evaluation_command": "Get-Counter '\\Paging File(_Total)\\% Usage' | Select-Object -ExpandProperty CounterSamples | Select-Object -ExpandProperty CookedValue",
+      "pass_condition": "value < 50",
+      "threshold": 50,
+      "unit": "%",
+      "time_window_seconds": 60,
+      "check_count": 2,
+      "failure_action": "escalate",
+      "severity_if_failed": "critical",
+      "notes": "Pagefile > 80% means physical RAM still insufficient — pagefile resize or more RAM kills required."
+    },
+
+    {
+      "rule_id": "VR-MEM-003",
+      "category": "Memory",
+      "name": "Pages Per Second Counter Normal (No Thrashing)",
+      "trigger_issue_ids": ["MEM_001", "MEM-001"],
+      "trigger_action_ids": ["MEM_001_S1", "MEM_001_S2", "MEM_001_S3", "MEM_001_S4"],
+      "metric": "Memory pages per second",
+      "evaluation_command": "Get-Counter '\\Memory\\Pages/sec' -SampleInterval 5 -MaxSamples 3 | Select-Object -ExpandProperty CounterSamples | Measure-Object CookedValue -Average | Select-Object -ExpandProperty Average",
+      "pass_condition": "value < 5",
+      "threshold": 5,
+      "unit": "pages/sec",
+      "time_window_seconds": 30,
+      "check_count": 3,
+      "failure_action": "warn",
+      "severity_if_failed": "high",
+      "notes": "Pages/sec > 20 indicates active disk-backed memory pressure (thrashing). > 100 = critical."
+    },
+
+    {
+      "rule_id": "VR-MEM-004",
+      "category": "Memory",
+      "name": "Leaking Process Memory Stabilized",
+      "trigger_issue_ids": ["MEM_002", "MEM-002"],
+      "trigger_action_ids": ["MEM_002_S1", "MEM_002_S2"],
+      "metric": "Process private bytes growth rate",
+      "evaluation_command": "$start = (Get-Process '{process_name}').PrivateMemorySize64; Start-Sleep 60; $end = (Get-Process '{process_name}').PrivateMemorySize64; [Math]::Round(($end - $start)/1MB, 2)",
+      "pass_condition": "growth < 10 MB over 60 seconds",
+      "threshold": 10,
+      "unit": "MB/min",
+      "time_window_seconds": 1800,
+      "check_count": 2,
+      "failure_action": "alert",
+      "severity_if_failed": "high",
+      "notes": "Check every 30 minutes. Growth > 50 MB/min after restart = active leak not resolved."
+    },
+
+    {
+      "rule_id": "VR-MEM-005",
+      "category": "Memory",
+      "name": "Kernel Pool Bytes Stabilized",
+      "trigger_issue_ids": ["MEM_003"],
+      "trigger_action_ids": ["MEM_003_S1", "MEM_003_R1"],
+      "metric": "NonPagedPool bytes",
+      "evaluation_command": "Get-Counter '\\Memory\\Pool Nonpaged Bytes' | Select-Object -ExpandProperty CounterSamples | Select-Object -ExpandProperty CookedValue",
+      "pass_condition": "value not increasing over 5-minute window",
+      "threshold_growth_mb": 50,
+      "unit": "bytes",
+      "time_window_seconds": 300,
+      "check_count": 3,
+      "failure_action": "escalate",
+      "severity_if_failed": "critical",
+      "notes": "Pool still growing after driver disable = wrong driver targeted. Re-run poolmon."
+    },
+
+    {
+      "rule_id": "VR-GPU-001",
+      "category": "GPU",
+      "name": "No New TDR Event for 30 Minutes",
+      "trigger_issue_ids": ["GPU_001"],
+      "trigger_action_ids": ["GPU_001_S1", "GPU_001_S2", "GPU_001_S3", "GPU_001_S4", "GPU_001_R1", "GPU_001_R2"],
+      "metric": "Windows Event ID 4101 count",
+      "evaluation_command": "Get-WinEvent -LogName System -MaxEvents 100 | Where-Object {$_.Id -eq 4101 -and $_.TimeCreated -gt (Get-Date).AddMinutes(-30)} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value == 0",
+      "threshold": 0,
+      "unit": "events",
+      "time_window_seconds": 1800,
+      "check_count": 1,
+      "failure_action": "escalate",
+      "severity_if_failed": "high",
+      "escalation_threshold": "3 or more TDR events within 1 hour → driver rollback required",
+      "notes": "Single TDR = recoverable. Three within 1 hour = hardware or driver failure."
+    },
+
+    {
+      "rule_id": "VR-GPU-002",
+      "category": "GPU",
+      "name": "VRAM Usage Below 85 Percent",
+      "trigger_issue_ids": ["GPU_001", "GPU_003"],
+      "trigger_action_ids": ["GPU_001_S2", "GPU_001_S3", "GPU_003_S1", "GPU_003_S2"],
+      "metric": "VRAM usage percent",
+      "evaluation_command": "nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits | ForEach-Object { $parts = $_ -split ','; [Math]::Round(([int]$parts[0] / [int]$parts[1]) * 100, 1) }",
+      "pass_condition": "value < 85",
+      "threshold": 85,
+      "unit": "%",
+      "time_window_seconds": 60,
+      "check_count": 2,
+      "failure_action": "warn",
+      "severity_if_failed": "high",
+      "notes": "AMD fallback: Use GPU-Z or HWiNFO if nvidia-smi unavailable."
+    },
+
+    {
+      "rule_id": "VR-GPU-003",
+      "category": "GPU",
+      "name": "GPU Temperature Below 85C",
+      "trigger_issue_ids": ["GPU_002"],
+      "trigger_action_ids": ["GPU_002_S1", "GPU_002_S2", "GPU_002_R1"],
+      "metric": "GPU temperature",
+      "evaluation_command": "nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits",
+      "pass_condition": "value < 85",
+      "threshold": 85,
+      "unit": "°C",
+      "time_window_seconds": 120,
+      "check_count": 3,
+      "failure_action": "escalate",
+      "severity_if_failed": "high",
+      "notes": "NVIDIA throttle onset ~83°C, AMD ~90°C. 85°C target provides headroom for both."
+    },
+
+    {
+      "rule_id": "VR-GPU-004",
+      "category": "GPU",
+      "name": "GPU Thermal Throttle Flag Not Active",
+      "trigger_issue_ids": ["GPU_002"],
+      "trigger_action_ids": ["GPU_002_S1", "GPU_002_S2"],
+      "metric": "GPU throttle reason",
+      "evaluation_command": "nvidia-smi --query-gpu=clocks_throttle_reasons.gpu_is_throttled --format=csv,noheader",
+      "pass_condition": "value == 'Not Active'",
+      "threshold": "Not Active",
+      "unit": "flag",
+      "time_window_seconds": 60,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "medium",
+      "notes": "NVIDIA only. AMD equivalent: check HWiNFO GPU Power Limit or Thermal Limit flag."
+    },
+
+    {
+      "rule_id": "VR-NET-001",
+      "category": "Network",
+      "name": "DNS Resolution Succeeds Within 2 Seconds",
+      "trigger_issue_ids": ["NET_001"],
+      "trigger_action_ids": ["NET_001_S1", "NET_001_S2", "NET_001_S3", "NET_001_S4"],
+      "metric": "DNS resolution latency",
+      "evaluation_command": "Measure-Command { Resolve-DnsName google.com -ErrorAction Stop } | Select-Object -ExpandProperty TotalMilliseconds",
+      "pass_condition": "resolves successfully AND value < 2000",
+      "threshold": 2000,
+      "unit": "ms",
+      "time_window_seconds": 30,
+      "check_count": 3,
+      "failure_action": "escalate",
+      "severity_if_failed": "high",
+      "notes": "Three consecutive successful resolutions required. One pass after flush is not reliable."
+    },
+
+    {
+      "rule_id": "VR-NET-002",
+      "category": "Network",
+      "name": "DNS Client Service Running",
+      "trigger_issue_ids": ["NET_001"],
+      "trigger_action_ids": ["NET_001_S3"],
+      "metric": "Dnscache service status",
+      "evaluation_command": "Get-Service Dnscache | Select-Object -ExpandProperty Status",
+      "pass_condition": "value == 'Running'",
+      "threshold": "Running",
+      "unit": "state",
+      "time_window_seconds": 10,
+      "check_count": 1,
+      "failure_action": "alert",
+      "severity_if_failed": "high",
+      "notes": "If service fails to start, check dependent services: nsi, WinSock."
+    },
+
+    {
+      "rule_id": "VR-NET-003",
+      "category": "Network",
+      "name": "Network Adapter Shows Valid IP (Not APIPA)",
+      "trigger_issue_ids": ["NET_002"],
+      "trigger_action_ids": ["NET_002_S1", "NET_002_S2"],
+      "metric": "Adapter IP address family",
+      "evaluation_command": "Get-NetIPAddress -AddressFamily IPv4 | Where-Object {$_.IPAddress -notmatch '^169\\.254'} | Where-Object {$_.IPAddress -ne '127.0.0.1'} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value >= 1",
+      "threshold": 1,
+      "unit": "valid IP count",
+      "time_window_seconds": 30,
+      "check_count": 1,
+      "failure_action": "escalate",
+      "severity_if_failed": "critical",
+      "notes": "169.254.x.x indicates DHCP lease renewal failed. Check DHCP server reachability."
+    },
+
+    {
+      "rule_id": "VR-NET-004",
+      "category": "Network",
+      "name": "Default Gateway Reachable",
+      "trigger_issue_ids": ["NET_002"],
+      "trigger_action_ids": ["NET_002_S1", "NET_002_S2", "NET_002_S3", "NET_002_S4"],
+      "metric": "Gateway ping reachability",
+      "evaluation_command": "$gw = (Get-NetRoute -AddressFamily IPv4 | Where-Object {$_.DestinationPrefix -eq '0.0.0.0/0'} | Select-Object -First 1).NextHop; Test-NetConnection -ComputerName $gw -WarningAction SilentlyContinue | Select-Object -ExpandProperty PingSucceeded",
+      "pass_condition": "value == True",
+      "threshold": true,
+      "unit": "bool",
+      "time_window_seconds": 15,
+      "check_count": 3,
+      "failure_action": "escalate",
+      "severity_if_failed": "critical",
+      "notes": "Gateway unreachable after adapter reset = physical connectivity or DHCP server issue."
+    },
+
+    {
+      "rule_id": "VR-NET-005",
+      "category": "Network",
+      "name": "Packet Loss to Gateway Below 1 Percent",
+      "trigger_issue_ids": ["NET_003"],
+      "trigger_action_ids": ["NET_003_S1", "NET_003_S2", "NET_003_S3"],
+      "metric": "Packet loss percent to gateway",
+      "evaluation_command": "$gw = (Get-NetRoute -AddressFamily IPv4 | Where-Object {$_.DestinationPrefix -eq '0.0.0.0/0'} | Select-Object -First 1).NextHop; $result = ping $gw -n 20; ($result | Select-String 'Lost').ToString() -match '\\((\\d+)%'",
+      "pass_condition": "loss < 1",
+      "threshold": 1,
+      "unit": "%",
+      "time_window_seconds": 30,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "medium",
+      "notes": "Use 20-packet sample. Single-packet loss may be noise — require sustained > 1% to flag."
+    },
+
+    {
+      "rule_id": "VR-NET-006",
+      "category": "Network",
+      "name": "Target Application Traffic Allowed (No Firewall Block)",
+      "trigger_issue_ids": ["NET_004"],
+      "trigger_action_ids": ["NET_004_S1", "NET_004_S2"],
+      "metric": "Event ID 5157 count for target app",
+      "evaluation_command": "Get-WinEvent -LogName 'Security' -MaxEvents 200 | Where-Object {$_.Id -eq 5157 -and $_.Message -match '{app_name}'} | Where-Object {$_.TimeCreated -gt (Get-Date).AddMinutes(-5)} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value == 0",
+      "threshold": 0,
+      "unit": "events",
+      "time_window_seconds": 300,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "medium",
+      "notes": "Requires Security audit logging enabled. Replace {app_name} with actual process name."
+    },
+
+    {
+      "rule_id": "VR-BROWSER-001",
+      "category": "Browser",
+      "name": "Browser GPU Process Active and Healthy",
+      "trigger_issue_ids": ["BROWSER-001", "BROWSER-002"],
+      "trigger_action_ids": ["clear_shader_cache_chrome", "clear_shader_cache_edge", "launch_no_gpu"],
+      "metric": "GPU process presence in Task Manager",
+      "evaluation_command": "Get-Process | Where-Object {$_.Name -match 'chrome|msedge'} | Where-Object {$_.MainWindowTitle -eq '' -and $_.CPU -gt 0} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value >= 1",
+      "threshold": 1,
+      "unit": "process count",
+      "time_window_seconds": 30,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "high",
+      "notes": "Confirm via chrome://gpu — Hardware acceleration status should read 'Enabled'. If still failed after shader cache clear, try driver update."
+    },
+
+    {
+      "rule_id": "VR-BROWSER-002",
+      "category": "Browser",
+      "name": "Browser Total Memory Below 2 GB",
+      "trigger_issue_ids": ["BROWSER-004"],
+      "trigger_action_ids": ["check_browser_memory", "enable_memory_saver_flag"],
+      "metric": "Total browser process memory",
+      "evaluation_command": "Get-Process chrome | Measure-Object WorkingSet64 -Sum | Select-Object @{N='TotalMB';E={[Math]::Round($_.Sum/1MB)}} | Select-Object -ExpandProperty TotalMB",
+      "pass_condition": "value < 2048",
+      "threshold": 2048,
+      "unit": "MB",
+      "time_window_seconds": 60,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "medium",
+      "notes": "Edge: replace 'chrome' with 'msedge'. Firefox: 'firefox'. High-tab users: threshold may be relaxed to 3072 MB."
+    },
+
+    {
+      "rule_id": "VR-BROWSER-003",
+      "category": "Browser",
+      "name": "Browser Stable in Normal Mode After Extension Isolation",
+      "trigger_issue_ids": ["BROWSER-005"],
+      "trigger_action_ids": ["open_incognito", "open_no_extensions"],
+      "metric": "Browser stability duration (no crash)",
+      "evaluation_command": "Get-Process chrome -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "process alive after 10 minutes with suspect extension disabled",
+      "threshold": 1,
+      "unit": "process present",
+      "time_window_seconds": 600,
+      "check_count": 2,
+      "failure_action": "continue_isolation",
+      "severity_if_failed": "medium",
+      "notes": "Binary search: disable half of remaining extensions per iteration until stable."
+    },
+
+    {
+      "rule_id": "VR-ELECTRON-001",
+      "category": "Electron",
+      "name": "No New Crashpad Minidump Written",
+      "trigger_issue_ids": ["ELECTRON-001", "ELECTRON-002"],
+      "trigger_action_ids": ["clear_crash_reports_vscode", "clear_crash_reports_discord", "clear_crash_reports_slack"],
+      "metric": "New minidump file count since action",
+      "evaluation_command": "Get-ChildItem \"$env:APPDATA\\{AppName}\\Crashpad\\reports\" | Where-Object {$_.LastWriteTime -gt (Get-Date).AddMinutes(-5)} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value == 0",
+      "threshold": 0,
+      "unit": "files",
+      "time_window_seconds": 300,
+      "check_count": 1,
+      "failure_action": "escalate",
+      "severity_if_failed": "critical",
+      "notes": "Replace {AppName} with: Code, discord, Slack, etc. New dump within 5 min = crash recurred."
+    },
+
+    {
+      "rule_id": "VR-ELECTRON-002",
+      "category": "Electron",
+      "name": "VS Code Extension Host Running",
+      "trigger_issue_ids": ["ELECTRON-003"],
+      "trigger_action_ids": ["launch_vscode_no_ext", "clear_extension_cache", "clear_workspace_storage"],
+      "metric": "extensionHost process count",
+      "evaluation_command": "Get-Process | Where-Object {$_.Name -match 'extensionHost|code'} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value >= 1",
+      "threshold": 1,
+      "unit": "process count",
+      "time_window_seconds": 30,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "high",
+      "notes": "Also verify via VS Code Command Palette → Developer: Show Running Extensions. IntelliSense response within 5s confirms host healthy."
+    },
+
+    {
+      "rule_id": "VR-ELECTRON-003",
+      "category": "Electron",
+      "name": "Discord Voice Module Running",
+      "trigger_issue_ids": ["ELECTRON-004"],
+      "trigger_action_ids": ["restart_audio_service", "clear_discord_modules"],
+      "metric": "discord_voice.exe process presence",
+      "evaluation_command": "Get-Process | Where-Object {$_.Name -match 'discord_voice'} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value >= 1",
+      "threshold": 1,
+      "unit": "process count",
+      "time_window_seconds": 30,
+      "check_count": 1,
+      "failure_action": "warn",
+      "severity_if_failed": "high",
+      "notes": "Confirm voice via live test in a voice channel. Module re-download may take 30–60 seconds on first launch."
+    },
+
+    {
+      "rule_id": "VR-ELECTRON-004",
+      "category": "Electron",
+      "name": "Slack/Teams WebSocket Connected",
+      "trigger_issue_ids": ["ELECTRON-005"],
+      "trigger_action_ids": ["clear_slack_cache", "clear_teams_cache"],
+      "metric": "WebSocket connection stability",
+      "evaluation_command": "Get-NetTCPConnection -State Established | Where-Object {(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name -match 'slack|teams'} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value >= 1 and stable for 5 minutes",
+      "threshold": 1,
+      "unit": "connections",
+      "time_window_seconds": 300,
+      "check_count": 3,
+      "failure_action": "warn",
+      "severity_if_failed": "medium",
+      "notes": "Messages loading within 10s is the primary UX pass condition. Connection count is secondary signal."
+    },
+
+    {
+      "rule_id": "VR-APP-001",
+      "category": "App",
+      "name": "No New Event ID 1000 in Application Log",
+      "trigger_issue_ids": ["APP-001", "APP-002", "APP-005"],
+      "trigger_action_ids": ["all_app_repair_actions"],
+      "metric": "Application Error event count",
+      "evaluation_command": "Get-WinEvent -LogName Application -MaxEvents 50 | Where-Object {$_.Id -eq 1000 -and $_.TimeCreated -gt (Get-Date).AddMinutes(-5)} | Measure-Object | Select-Object -ExpandProperty Count",
+      "pass_condition": "value == 0",
+      "threshold": 0,
+      "unit": "events",
+      "time_window_seconds": 300,
+      "check_count": 1,
+      "failure_action": "escalate",
+      "severity_if_failed": "high",
+      "notes": "Universal post-repair verification step. New Event ID 1000 within 5 minutes = issue not resolved."
+    },
+
+    {
+      "rule_id": "VR-APP-002",
+      "category": "App",
+      "name": "Application Main Window Responds to Input",
+      "trigger_issue_ids": ["APP-004", "APP-005"],
+      "trigger_action_ids": ["force_kill", "graceful_close"],
+      "metric": "Process Responding property",
+      "evaluation_command": "Get-Process '{appname}' | Select-Object -ExpandProperty Responding",
+      "pass_condition": "value == True",
+      "threshold": true,
+      "unit": "bool",
+      "time_window_seconds": 30,
+      "check_count": 2,
+      "failure_action": "escalate",
+      "severity_if_failed": "high",
+      "notes": "Check after a 5-second pause post-launch. Immediate check may catch initialization phase (false negative)."
+    },
+
+    {
+      "rule_id": "VR-APP-003",
+      "category": "App",
+      "name": "Application CPU Below 50 Percent",
+      "trigger_issue_ids": ["APP-007"],
+      "trigger_action_ids": ["reduce_priority", "identify_cpu_thread"],
+      "metric": "Single process CPU percent",
+      "evaluation_command": "Get-Process '{appname}' | Select-Object -ExpandProperty CPU",
+      "pass_condition": "value < 50 sustained for 60 seconds",
+      "threshold": 50,
+      "unit": "%",
+      "time_window_seconds": 60,
+      "check_count": 3,
+      "failure_action": "warn",
+      "severity_if_failed": "medium",
+      "notes": "Priority reduction to BelowNormal still allows CPU > 50% if system is otherwise idle — check relative to system total."
+    }
+  ],
+
+  "anomaly_detection_rules": [
+
+    {
+      "rule_id": "AD-001",
+      "name": "CPU Runaway Early Warning",
+      "category": "CPU",
+      "trigger_condition": "CPU total > 85% for > 30 seconds",
+      "evaluation_command": "Get-Counter '\\Processor(_Total)\\% Processor Time' -SampleInterval 5 -MaxSamples 6 | Select-Object -ExpandProperty CounterSamples | Where-Object {$_.CookedValue -gt 85} | Measure-Object | Select-Object -ExpandProperty Count",
+      "alert_if": "count >= 5",
+      "severity": "high",
+      "recommended_issue": "CPU_001",
+      "recommended_action_ids": ["CPU_001_S1", "CPU_001_S2"]
+    },
+
+    {
+      "rule_id": "AD-002",
+      "name": "Memory Pressure Early Warning",
+      "category": "Memory",
+      "trigger_condition": "RAM > 80% for > 60 seconds",
+      "evaluation_command": "Get-CimInstance Win32_OperatingSystem | Select-Object @{N='Pct';E={[Math]::Round((1 - $_.FreePhysicalMemory / $_.TotalVisibleMemorySize) * 100, 1)}} | Select-Object -ExpandProperty Pct",
+      "alert_if": "value > 80",
+      "severity": "high",
+      "recommended_issue": "MEM_001",
+      "recommended_action_ids": ["MEM_001_S1", "MEM_001_S2"]
+    },
+
+    {
+      "rule_id": "AD-003",
+      "name": "VRAM Pressure Warning",
+      "category": "GPU",
+      "trigger_condition": "VRAM > 90% for > 30 seconds",
+      "evaluation_command": "nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits | ForEach-Object { $p = $_ -split ','; [Math]::Round(([int]$p[0] / [int]$p[1]) * 100, 1) }",
+      "alert_if": "value > 90",
+      "severity": "high",
+      "recommended_issue": "GPU_003",
+      "recommended_action_ids": ["GPU_003_S1", "GPU_003_S2"]
+    },
+
+    {
+      "rule_id": "AD-004",
+      "name": "Memory Leak Trajectory Detected",
+      "category": "Memory",
+      "trigger_condition": "Process private bytes growing > 50 MB/hour",
+      "evaluation_command": "$p1 = (Get-Process '{appname}').PrivateMemorySize64; Start-Sleep 300; $p2 = (Get-Process '{appname}').PrivateMemorySize64; [Math]::Round(($p2-$p1)/1MB*12, 1)",
+      "alert_if": "projected_hourly_growth > 50",
+      "severity": "high",
+      "recommended_issue": "MEM_002",
+      "recommended_action_ids": ["MEM_002_S1"]
+    },
+
+    {
+      "rule_id": "AD-005",
+      "name": "GPU TDR Frequency Escalation",
+      "category": "GPU",
+      "trigger_condition": "3 or more TDR events (Event ID 4101) within 1 hour",
+      "evaluation_command": "Get-WinEvent -LogName System -MaxEvents 200 | Where-Object {$_.Id -eq 4101 -and $_.TimeCreated -gt (Get-Date).AddHours(-1)} | Measure-Object | Select-Object -ExpandProperty Count",
+      "alert_if": "value >= 3",
+      "severity": "critical",
+      "recommended_issue": "GPU_001",
+      "recommended_action_ids": ["GPU_001_R1", "GPU_001_R2"],
+      "notes": "Requires approval. Three TDRs per hour indicates driver or hardware failure, not transient condition."
+    },
+
+    {
+      "rule_id": "AD-006",
+      "name": "DNS Resolution Failure Rate",
+      "category": "Network",
+      "trigger_condition": "DNS queries failing > 20% of attempts",
+      "evaluation_command": "1..10 | ForEach-Object { try { Resolve-DnsName 'google.com' -ErrorAction Stop; 0 } catch { 1 } } | Measure-Object -Sum | Select-Object -ExpandProperty Sum",
+      "alert_if": "failures >= 2",
+      "severity": "high",
+      "recommended_issue": "NET_001",
+      "recommended_action_ids": ["NET_001_S1", "NET_001_S3", "NET_001_S4"]
+    },
+
+    {
+      "rule_id": "AD-007",
+      "name": "Application Crash Loop Detection",
+      "category": "App",
+      "trigger_condition": "Event ID 1000 for same application appearing more than 3 times within 15 minutes",
+      "evaluation_command": "Get-WinEvent -LogName Application -MaxEvents 100 | Where-Object {$_.Id -eq 1000 -and $_.TimeCreated -gt (Get-Date).AddMinutes(-15)} | Group-Object {($_.Message -split '\n')[0]} | Where-Object {$_.Count -ge 3} | Select-Object Name, Count",
+      "alert_if": "any group count >= 3",
+      "severity": "critical",
+      "recommended_issue": "APP-005",
+      "recommended_action_ids": ["reset_chrome_profile", "reset_vscode_settings"],
+      "notes": "Crash loop suggests corrupt profile or config, not transient fault."
+    }
+  ],
+
+  "escalation_chains": [
+    {
+      "chain_id": "ESC-001",
+      "issue": "CPU_001",
+      "trigger": "CPU remains > 90% after safe actions for > 3 minutes",
+      "escalate_to_action_ids": ["CPU_001_R1"],
+      "requires_approval": true,
+      "notification": "All non-system user processes will be terminated"
+    },
+    {
+      "chain_id": "ESC-002",
+      "issue": "MEM_001",
+      "trigger": "RAM remains > 90% after safe actions for > 3 minutes",
+      "escalate_to_action_ids": ["MEM_001_R1", "MEM_001_R2"],
+      "requires_approval": true,
+      "notification": "Pagefile resize or emergency process kill required"
+    },
+    {
+      "chain_id": "ESC-003",
+      "issue": "GPU_001",
+      "trigger": "3+ TDR events within 1 hour",
+      "escalate_to_action_ids": ["GPU_001_R1", "GPU_001_R2"],
+      "requires_approval": true,
+      "notification": "Driver rollback or DDU reinstall requires reboot"
+    },
+    {
+      "chain_id": "ESC-004",
+      "issue": "MEM_003",
+      "trigger": "Kernel pool still growing after driver disable attempt",
+      "escalate_to_action_ids": ["MEM_003_R1"],
+      "requires_approval": true,
+      "notification": "Disabling wrong kernel driver may cause BSOD"
+    },
+    {
+      "chain_id": "ESC-005",
+      "issue": "NET_001",
+      "trigger": "DNS failure persists after flush, restart, and public DNS override",
+      "escalate_to_action_ids": ["NET_001_R1"],
+      "requires_approval": true,
+      "notification": "Winsock reset requires reboot and may break VPN/socket configs"
+    }
+  ]
+}

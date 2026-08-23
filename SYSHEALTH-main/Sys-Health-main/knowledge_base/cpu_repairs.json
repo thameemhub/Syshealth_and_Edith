@@ -1,0 +1,199 @@
+{
+  "knowledge_type": "OS_REPAIR",
+  "category": "CPU & Process Performance",
+  "version": "1.0.0",
+  "last_updated": "2025-01-01",
+  "issues": [
+    {
+      "id": "CPU_001",
+      "issue": "CPU Usage Maxed - System Unresponsive",
+      "severity": "critical",
+      "symptoms": [
+        "CPU usage sustained at 95-100% for > 60 seconds",
+        "System UI becomes unresponsive or heavily delayed",
+        "Mouse cursor stutters or freezes",
+        "New process launches fail or take > 30 seconds",
+        "Windows Task Manager itself slow to open",
+        "Fan speed at maximum",
+        "Windows Event ID 19 - Processor performance request"
+      ],
+      "root_causes": [
+        "Runaway process in infinite loop consuming CPU",
+        "Windows Update (TiWorker.exe / WUDFHost.exe) CPU spike",
+        "Antivirus full scan consuming CPU",
+        "Malware/crypto miner executing CPU-intensive work",
+        "Windows Search indexing storm (SearchIndexer.exe)",
+        "Scheduled task causing CPU spike",
+        "COM Surrogate (dllhost.exe) crash loop",
+        "System interrupt storm from faulty hardware"
+      ],
+      "diagnostic_commands": [
+        "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Name, Id, CPU, @{N='CPUpct';E={[math]::Round($_.CPU / ((Get-WmiObject Win32_Processor).NumberOfLogicalProcessors * [System.Diagnostics.Process]::GetCurrentProcess().TotalProcessorTime.TotalSeconds) * 100, 2)}}",
+        "Get-Counter '\\Processor(_Total)\\% Processor Time'",
+        "Get-Counter '\\System\\Processor Queue Length'",
+        "Get-WinEvent -LogName System | Where-Object {$_.Id -eq 19} | Select-Object TimeCreated, Message -First 5"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "CPU_001_S1",
+          "name": "Lower Process Priority of CPU Hog",
+          "description": "Reduce process scheduling priority to allow system responsiveness",
+          "command": "$proc = Get-Process -Name '{process_name}'; $proc.PriorityClass = 'Idle'",
+          "risk": "safe",
+          "expected_outcome": "System regains responsiveness; process continues at lower priority"
+        },
+        {
+          "action_id": "CPU_001_S2",
+          "name": "Pause Windows Search Indexing",
+          "description": "Suspend Windows Search indexer if it is the CPU consumer",
+          "command": "Stop-Service WSearch -Force; Set-Service WSearch -StartupType Disabled",
+          "risk": "safe",
+          "expected_outcome": "Search indexing CPU load stops immediately"
+        },
+        {
+          "action_id": "CPU_001_S3",
+          "name": "Pause Windows Update Service",
+          "description": "Temporarily stop WUDFHost/TiWorker background update work",
+          "command": "Stop-Service wuauserv -Force; Stop-Service TrustedInstaller -Force",
+          "risk": "safe",
+          "expected_outcome": "Windows Update CPU spike stops; update resumes after next reboot"
+        },
+        {
+          "action_id": "CPU_001_S4",
+          "name": "Terminate Runaway Process",
+          "description": "Force kill the identified CPU-consuming runaway process",
+          "command": "Stop-Process -Name '{process_name}' -Force",
+          "risk": "moderate",
+          "expected_outcome": "Immediate CPU drop; unsaved work in killed process is lost"
+        },
+        {
+          "action_id": "CPU_001_S5",
+          "name": "Limit CPU Affinity of Offending Process",
+          "description": "Pin offending process to a single CPU core to contain damage",
+          "command": "$proc = Get-Process -Name '{process_name}'; $proc.ProcessorAffinity = [IntPtr]0x1",
+          "risk": "safe",
+          "expected_outcome": "Process limited to 1 core; remaining cores freed for system use"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "CPU_001_R1",
+          "name": "Kill All Non-Essential User Processes",
+          "description": "Emergency clear of all non-system processes",
+          "command": "Get-Process | Where-Object {$_.SessionId -gt 0 -and $_.Name -notmatch 'svchost|lsass|csrss|winlogon|services|explorer'} | Stop-Process -Force",
+          "risk": "critical",
+          "requires_approval": true,
+          "reason": "Terminates all user applications without saving; last resort only"
+        }
+      ],
+      "verification_steps": [
+        "CPU usage drops below 60% within 30 seconds",
+        "Processor Queue Length drops below 5",
+        "System UI becomes responsive",
+        "No new runaway process detected in 5-minute monitoring window"
+      ]
+    },
+    {
+      "id": "CPU_002",
+      "issue": "System Interrupt Storm - Hardware DPC Latency",
+      "severity": "high",
+      "symptoms": [
+        "System Interrupts process consuming > 10% CPU persistently",
+        "DPC latency > 1000 microseconds in LatencyMon",
+        "Audio dropouts or micro-stutters in video",
+        "USB devices disconnecting and reconnecting",
+        "Network intermittently dropping",
+        "Windows Event ID 103 - Processor performance"
+      ],
+      "root_causes": [
+        "Faulty USB device generating excessive interrupts",
+        "NIC driver generating interrupt storm",
+        "Storage controller firmware bug",
+        "BIOS/UEFI interrupt routing misconfiguration",
+        "Overclocked system causing clock interrupt issues"
+      ],
+      "diagnostic_commands": [
+        "Get-Counter '\\Processor(_Total)\\% Interrupt Time'",
+        "Get-WmiObject Win32_IRQResource | Select-Object Name, IRQNumber, Status",
+        "# Run LatencyMon for DPC analysis: latmon.exe"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "CPU_002_S1",
+          "name": "Disable USB Selective Suspend",
+          "description": "Disable USB power management to prevent interrupt storms from USB",
+          "command": "powercfg /setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0; powercfg /apply",
+          "risk": "safe",
+          "expected_outcome": "USB interrupt spikes from power state transitions stop"
+        },
+        {
+          "action_id": "CPU_002_S2",
+          "name": "Enable MSI Mode for NIC",
+          "description": "Switch NIC to Message Signaled Interrupts for better interrupt handling",
+          "command": "# Requires registry edit per NIC adapter GUID - see MSI Mode tool",
+          "risk": "moderate",
+          "expected_outcome": "NIC interrupt efficiency improves; DPC latency reduces"
+        }
+      ],
+      "risky_actions": [],
+      "verification_steps": [
+        "System Interrupts CPU usage drops below 2%",
+        "LatencyMon DPC latency < 300 microseconds",
+        "Audio playback smooth with no dropouts",
+        "USB devices stable"
+      ]
+    },
+    {
+      "id": "CPU_003",
+      "issue": "CPU Thermal Throttling",
+      "severity": "high",
+      "symptoms": [
+        "CPU performance degrades under sustained load",
+        "CPU frequency drops below rated base clock",
+        "CPU temperature > 90°C (Intel) or > 95°C (AMD)",
+        "Windows Event ID 37 - Processor power capping",
+        "System feels slow despite low task count",
+        "PROCHOT (Processor Hot) signal active in HWiNFO"
+      ],
+      "root_causes": [
+        "CPU cooler blocked with dust",
+        "Dried CPU thermal paste losing conductivity",
+        "CPU cooler fan failure",
+        "System case sealed with no airflow",
+        "Aggressive power plan limiting CPU TDP",
+        "Laptop thermal paste degraded"
+      ],
+      "diagnostic_commands": [
+        "Get-WmiObject MSAcpi_ThermalZoneTemperature -Namespace 'root/WMI' | Select-Object CurrentTemperature",
+        "Get-Counter '\\Processor Information(_Total)\\% Processor Performance'",
+        "Get-WinEvent -LogName System | Where-Object {$_.Id -eq 37} | Select-Object TimeCreated, Message -First 5",
+        "powercfg /energy /duration 10"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "CPU_003_S1",
+          "name": "Switch Power Plan to Balanced",
+          "description": "Remove aggressive performance plan that may exceed thermal budget",
+          "command": "powercfg /setactive SCHEME_BALANCED",
+          "risk": "safe",
+          "expected_outcome": "CPU operates within thermal envelope; throttling may reduce"
+        },
+        {
+          "action_id": "CPU_003_S2",
+          "name": "Reduce CPU Maximum Processor State",
+          "description": "Cap CPU maximum frequency to 80% to reduce heat generation",
+          "command": "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 80; powercfg /apply",
+          "risk": "safe",
+          "expected_outcome": "CPU heat output reduced; throttling stops but peak performance capped"
+        }
+      ],
+      "risky_actions": [],
+      "verification_steps": [
+        "CPU temperature drops below 80°C under load",
+        "Event ID 37 stops appearing",
+        "CPU frequency stable at base clock during workload",
+        "PROCHOT signal inactive in monitoring tool"
+      ]
+    }
+  ]
+}

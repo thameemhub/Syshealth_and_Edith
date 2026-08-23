@@ -1,0 +1,193 @@
+{
+  "_meta": {
+    "version": "1.0.0",
+    "scope": "Browser-Specific Crash & Recovery Knowledge",
+    "applicability": "Google Chrome, Microsoft Edge (Chromium), Mozilla Firefox, Opera, Brave",
+    "standard": "Chromium bug tracker, Mozilla Bugzilla, Microsoft Edge feedback, Stack Overflow, SuperUser"
+  },
+
+  "browser_repairs": [
+
+    {
+      "id": "BROWSER-001",
+      "issue": "Chrome / Edge Tab Crash (Aw Snap)",
+      "browser": ["Chrome", "Edge", "Brave", "Opera"],
+      "severity": "HIGH",
+      "symptoms": [
+        "Individual tab shows Aw Snap error page",
+        "Error code STATUS_BREAKPOINT or STATUS_ACCESS_VIOLATION",
+        "Other tabs remain functional",
+        "Renderer process exits in Task Manager"
+      ],
+      "root_causes": [
+        "Renderer memory exhaustion on that tab",
+        "GPU process crash affecting specific renderer",
+        "WebGL or canvas operation causing GPU fault",
+        "Malformed page triggering renderer bug"
+      ],
+      "safe_actions": [
+        "Reload the crashed tab (Ctrl+Shift+R hard reload)",
+        "Kill and restart GPU process",
+        "Move tab to new window to get fresh renderer",
+        "Clear site-specific cache"
+      ],
+      "auto_commands": {
+        "kill_renderer": "taskkill /F /FI \"IMAGENAME eq chrome.exe\" /FI \"MEMUSAGE gt 500000\"",
+        "clear_site_cache_powershell": "Remove-Item -Recurse \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Cache\" -Force"
+      },
+      "verification": [
+        "Tab reloads successfully",
+        "GPU process memory normalized",
+        "No new renderer crash within 2 minutes"
+      ]
+    },
+
+    {
+      "id": "BROWSER-002",
+      "issue": "Browser GPU Process Crash",
+      "browser": ["Chrome", "Edge", "Firefox"],
+      "severity": "HIGH",
+      "symptoms": [
+        "All browser tabs go blank simultaneously",
+        "GPU process disappears from Task Manager",
+        "Yellow warning bar: 'GPU process was killed'",
+        "Hardware acceleration failure message in flags",
+        "VRAM spike before crash",
+        "TDR event in System Event Log"
+      ],
+      "root_causes": [
+        "GPU driver timeout (TDR) triggered by heavy WebGL/video",
+        "Incompatible GPU driver version",
+        "VRAM fully exhausted by multiple tabs",
+        "GPU shader compilation fault"
+      ],
+      "safe_actions": [
+        "Clear GPU shader cache",
+        "Restart browser to reinitialize GPU process",
+        "Reduce VRAM load (close video tabs)"
+      ],
+      "risky_actions": [
+        "Disable hardware acceleration (performance regression)",
+        "Override GPU blocklist (stability risk)"
+      ],
+      "auto_commands": {
+        "clear_shader_cache_chrome": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\ShaderCache\"",
+        "clear_shader_cache_edge": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\ShaderCache\"",
+        "launch_no_gpu": "Start-Process 'chrome.exe' -ArgumentList '--disable-gpu'",
+        "check_vram": "(Get-CimInstance -ClassName Win32_VideoController).AdapterRAM / 1MB"
+      },
+      "verification": [
+        "Browser launches with GPU process active",
+        "chrome://gpu shows hardware acceleration enabled",
+        "No new TDR events in Event Log for 10 minutes"
+      ]
+    },
+
+    {
+      "id": "BROWSER-003",
+      "issue": "Browser Profile Corruption",
+      "browser": ["Chrome", "Edge", "Firefox"],
+      "severity": "HIGH",
+      "symptoms": [
+        "Browser crashes on launch immediately",
+        "Settings and extensions reset on every launch",
+        "Bookmarks missing or duplicated",
+        "Error: Profile is already in use / failed to load",
+        "SQLite error in Chrome log files"
+      ],
+      "root_causes": [
+        "Interrupted disk write to profile SQLite databases",
+        "Simultaneous write from sync service and local browser",
+        "Disk bad sector in profile directory",
+        "Antivirus scanning and locking profile files during write"
+      ],
+      "safe_actions": [
+        "Create new profile and import bookmarks",
+        "Repair SQLite databases in profile",
+        "Reset profile to default while preserving bookmarks backup"
+      ],
+      "auto_commands": {
+        "backup_chrome_profile": "Copy-Item -Recurse \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\" \"$env:USERPROFILE\\Desktop\\ChromeProfileBackup\"",
+        "reset_preferences_only": "Remove-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Preferences\" -Force",
+        "sqlite_check_chrome": "sqlite3 \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\History\" 'PRAGMA integrity_check'",
+        "new_profile_launch": "Start-Process 'chrome.exe' -ArgumentList '--profile-directory=Default2'"
+      },
+      "verification": [
+        "Browser launches and loads without crash",
+        "Extensions visible and functional",
+        "No profile error message on startup"
+      ]
+    },
+
+    {
+      "id": "BROWSER-004",
+      "issue": "Browser Memory Leak / Tab Accumulation",
+      "browser": ["Chrome", "Edge", "Firefox", "Brave"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Browser total memory exceeds 3-4 GB with normal usage",
+        "Memory grows continuously over hours without stabilizing",
+        "Individual tab memory >500 MB for simple pages",
+        "System slowdown attributable to browser process",
+        "Memory Saver warnings from browser itself"
+      ],
+      "root_causes": [
+        "Extensions leaking event listeners",
+        "Single Page App not cleaning up DOM nodes",
+        "Pinned background tabs retaining large cached data",
+        "Video elements keeping decoded frames in memory",
+        "Poorly optimized web app (React/Angular memory leak)"
+      ],
+      "safe_actions": [
+        "Enable browser Memory Saver / Tab Freeze mode",
+        "Unload inactive tabs via extension or browser setting",
+        "Disable memory-heavy extensions temporarily",
+        "Close and reopen browser after 4+ hours of use"
+      ],
+      "auto_commands": {
+        "check_browser_memory": "Get-Process chrome | Measure-Object WorkingSet64 -Sum | Select-Object @{N='TotalMB';E={[Math]::Round($_.Sum/1MB)}}",
+        "enable_memory_saver_flag": "Start-Process 'chrome.exe' -ArgumentList '--enable-features=TabFreeze'"
+      },
+      "verification": [
+        "Total browser memory below 2 GB after tab cleanup",
+        "No continuous memory growth trend over 30 minutes"
+      ]
+    },
+
+    {
+      "id": "BROWSER-005",
+      "issue": "Browser Extension Conflict / Crash",
+      "browser": ["Chrome", "Edge", "Firefox"],
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Crash only occurs on specific websites",
+        "Crash does not occur in Incognito/InPrivate mode",
+        "Browser log shows extension background page crash",
+        "Specific extension appears in chrome://crashes",
+        "Crash started after new extension installed"
+      ],
+      "root_causes": [
+        "Extension using manifest v2 API removed in newer Chrome",
+        "Extension conflicts with another extension (same API hook)",
+        "Extension script throwing uncaught exception on page load",
+        "Content script modifying DOM in incompatible way"
+      ],
+      "safe_actions": [
+        "Test in Incognito (no extensions) — confirms extension cause",
+        "Disable extensions one by one to isolate",
+        "Update all extensions",
+        "Remove extension and check for Chrome Web Store alternative"
+      ],
+      "auto_commands": {
+        "open_incognito": "Start-Process 'chrome.exe' -ArgumentList '--incognito'",
+        "open_no_extensions": "Start-Process 'chrome.exe' -ArgumentList '--disable-extensions'",
+        "list_extensions_dir": "Get-ChildItem \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Extensions\" | Select-Object Name"
+      },
+      "verification": [
+        "App stable in Incognito (no extensions)",
+        "Identified extension removed",
+        "Normal mode stable for 10 minutes"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+{
+  "knowledge_type": "OS_REPAIR",
+  "category": "GPU & Display Driver",
+  "version": "1.0.0",
+  "last_updated": "2025-01-01",
+  "issues": [
+    {
+      "id": "GPU_001",
+      "issue": "GPU TDR - Timeout Detection and Recovery",
+      "severity": "high",
+      "symptoms": [
+        "Windows Event ID 4101 - Display driver stopped responding and has recovered",
+        "Windows Event ID 4116 - Display driver failed to initialize",
+        "Screen goes black momentarily then recovers",
+        "BSOD: VIDEO_TDR_FAILURE (atikmpag.sys / nvlddmkm.sys / igdkmd64.sys)",
+        "VRAM usage spike to 95%+ before crash",
+        "GPU clock drops to minimum unexpectedly",
+        "Device Manager shows Error Code 43 on GPU",
+        "DPC latency spikes in LatencyMon"
+      ],
+      "root_causes": [
+        "GPU driver unresponsive for > 2 seconds (TDR timeout threshold)",
+        "VRAM exhaustion causing driver stall",
+        "Overclocked GPU exceeding thermal or power limits",
+        "Outdated or corrupt GPU driver",
+        "PCIe slot power delivery issue",
+        "GPU overheating (> 90°C under load)",
+        "Incompatible DirectX or Vulkan call from application",
+        "Hardware fault in GPU memory"
+      ],
+      "diagnostic_commands": [
+        "Get-WinEvent -LogName System | Where-Object {$_.Id -in @(4101,4116)} | Select-Object TimeCreated, Message -First 20",
+        "Get-WmiObject Win32_VideoController | Select-Object Name, DriverVersion, Status, AdapterRAM",
+        "nvidia-smi --query-gpu=temperature.gpu,utilization.gpu,utilization.memory,memory.used,memory.free --format=csv",
+        "Get-Counter '\\GPU Engine(*)\\Utilization Percentage' | Select-Object -ExpandProperty CounterSamples | Where-Object CookedValue -gt 0"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "GPU_001_S1",
+          "name": "Soft Restart GPU Driver (DDI Reset)",
+          "description": "Restart display driver without system reboot via keyboard shortcut or script",
+          "command": "# Trigger driver restart via Win+Ctrl+Shift+B (keyboard) or:\nAdd-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class Display { [DllImport(\"user32.dll\")] public static extern bool SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam); }'; # Reinitialize display subsystem",
+          "risk": "safe",
+          "expected_outcome": "GPU driver resets within 5 seconds, display recovers"
+        },
+        {
+          "action_id": "GPU_001_S2",
+          "name": "Kill GPU-Intensive Process",
+          "description": "Terminate the process consuming highest VRAM to relieve GPU pressure",
+          "command": "Get-Process | Where-Object {$_.Name -match 'chrome|msedge|firefox|unity|unreal|blender'} | Sort-Object WorkingSet64 -Descending | Select-Object -First 1 | Stop-Process -Force",
+          "risk": "safe",
+          "expected_outcome": "VRAM pressure reduces, driver stabilizes"
+        },
+        {
+          "action_id": "GPU_001_S3",
+          "name": "Disable Hardware Acceleration for Browser",
+          "description": "Force disable GPU acceleration in Chromium-based browsers via registry",
+          "command": "Set-ItemProperty -Path 'HKCU:\\Software\\Policies\\Google\\Chrome' -Name 'HardwareAccelerationModeEnabled' -Value 0 -Type DWord -Force",
+          "risk": "safe",
+          "expected_outcome": "Browser GPU workload removed, TDR risk reduced"
+        },
+        {
+          "action_id": "GPU_001_S4",
+          "name": "Increase TDR Delay Temporarily",
+          "description": "Extend GPU timeout threshold to prevent false TDR triggers during heavy workloads",
+          "command": "Set-ItemProperty -Path 'HKLM:\\System\\CurrentControlSet\\Control\\GraphicsDrivers' -Name 'TdrDelay' -Value 8 -Type DWord",
+          "risk": "moderate",
+          "expected_outcome": "Reduces spurious TDR events; does not fix root cause"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "GPU_001_R1",
+          "name": "Rollback GPU Driver",
+          "description": "Revert to last known stable GPU driver version",
+          "command": "pnputil /enum-devices /class Display; # Then: pnputil /rollback-driver {driver_inf}",
+          "risk": "high",
+          "requires_approval": true,
+          "reason": "Driver rollback requires reboot and may break display temporarily"
+        },
+        {
+          "action_id": "GPU_001_R2",
+          "name": "Uninstall and Reinstall GPU Driver via DDU",
+          "description": "Clean display driver uninstall using Display Driver Uninstaller",
+          "command": "# Run DDU in Safe Mode: DisplayDriverUninstaller.exe -silent -removeall",
+          "risk": "high",
+          "requires_approval": true,
+          "reason": "Requires Safe Mode reboot; system will have no GPU driver temporarily"
+        }
+      ],
+      "verification_steps": [
+        "No new Event ID 4101 in 30 minutes after fix",
+        "GPU utilization stable and not spiking to 100% unexpectedly",
+        "GPU temperature below 85°C under normal load",
+        "VRAM usage below 85% of total",
+        "Display has not gone black since driver restart"
+      ],
+      "escalation_threshold": "If TDR occurs more than 3 times within 1 hour, escalate to driver rollback with approval"
+    },
+    {
+      "id": "GPU_002",
+      "issue": "GPU Overheating - Thermal Throttling",
+      "severity": "high",
+      "symptoms": [
+        "GPU temperature > 90°C (NVIDIA) or > 95°C (AMD)",
+        "GPU clock frequency drops below base clock (throttling)",
+        "Fan speed at 100% but temperature not dropping",
+        "System performance degrades during GPU-intensive tasks",
+        "Windows Event ID 4101 triggered by thermal condition",
+        "nvidia-smi shows thermal throttle reason flag active"
+      ],
+      "root_causes": [
+        "Dust accumulation blocking GPU heatsink fins",
+        "Dried thermal paste on GPU die",
+        "Inadequate case airflow",
+        "Fan failure or degraded fan bearing",
+        "Ambient temperature too high",
+        "GPU power limit too high (overclocked)"
+      ],
+      "diagnostic_commands": [
+        "nvidia-smi --query-gpu=temperature.gpu,fan.speed,clocks.current.graphics,clocks.current.memory,power.draw --format=csv -l 5",
+        "Get-WinEvent -LogName System | Where-Object {$_.Message -match 'thermal'} | Select-Object TimeCreated, Message -First 10"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "GPU_002_S1",
+          "name": "Set GPU Fan to Aggressive Curve via nvidia-smi",
+          "description": "Force GPU fan speed up to reduce temperature",
+          "command": "nvidia-smi --auto-boost-default=0; nvidia-smi -pm 1",
+          "risk": "safe",
+          "expected_outcome": "Improved thermal headroom, temperature drops 5-15°C"
+        },
+        {
+          "action_id": "GPU_002_S2",
+          "name": "Reduce GPU Power Limit",
+          "description": "Lower GPU power limit by 20% to reduce heat output",
+          "command": "nvidia-smi --power-limit={reduced_watt}",
+          "risk": "safe",
+          "expected_outcome": "GPU heat output reduced, thermal throttle stops"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "GPU_002_R1",
+          "name": "Underclock GPU Core and Memory",
+          "description": "Reduce GPU clocks via MSI Afterburner to lower temps",
+          "command": "# Via MSI Afterburner CLI: MSIAfterburner.exe /Profile1",
+          "risk": "moderate",
+          "requires_approval": true,
+          "reason": "Underclocking reduces performance; profile must be pre-configured"
+        }
+      ],
+      "verification_steps": [
+        "GPU temperature drops below 85°C",
+        "Clock throttle reason flag clears in nvidia-smi",
+        "No performance degradation in subsequent workload",
+        "Fan speed normalized"
+      ]
+    },
+    {
+      "id": "GPU_003",
+      "issue": "VRAM Exhaustion - Out of GPU Memory",
+      "severity": "high",
+      "symptoms": [
+        "VRAM usage at 98-100% of total capacity",
+        "Application throws GPU OOM error",
+        "Rendering artifacts or black textures in games/apps",
+        "GPU process crashes with exit code related to memory allocation failure",
+        "nvidia-smi shows memory.used == memory.total"
+      ],
+      "root_causes": [
+        "Multiple GPU-accelerated applications running simultaneously",
+        "Browser with hardware acceleration using excessive VRAM for textures",
+        "AI/ML model loaded exceeds VRAM capacity",
+        "Game running at resolution/quality settings beyond VRAM",
+        "VRAM leak in GPU driver or application"
+      ],
+      "diagnostic_commands": [
+        "nvidia-smi --query-gpu=memory.used,memory.free,memory.total --format=csv",
+        "Get-Process | Where-Object {$_.Name -match 'chrome|msedge|firefox'} | Select-Object Name, Id, WorkingSet64"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "GPU_003_S1",
+          "name": "Kill Non-Essential GPU-Accelerated Processes",
+          "description": "Close browsers and non-essential hardware-accelerated apps",
+          "command": "Get-Process | Where-Object {$_.Name -match 'chrome|msedge|firefox|vlc'} | Stop-Process -Force",
+          "risk": "safe",
+          "expected_outcome": "Immediate VRAM reclamation"
+        },
+        {
+          "action_id": "GPU_003_S2",
+          "name": "Force GPU Memory Defragmentation",
+          "description": "Restart NVIDIA display driver to trigger VRAM defrag",
+          "command": "# Win+Ctrl+Shift+B to reset display driver",
+          "risk": "safe",
+          "expected_outcome": "Fragmented VRAM consolidates, available VRAM increases"
+        }
+      ],
+      "risky_actions": [],
+      "verification_steps": [
+        "VRAM usage drops below 80% after process termination",
+        "No new GPU OOM errors in application logs",
+        "Rendering artifacts disappear"
+      ]
+    }
+  ]
+}

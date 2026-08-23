@@ -1,0 +1,289 @@
+{
+  "knowledge_type": "OS_REPAIR",
+  "category": "Network & Connectivity",
+  "version": "1.0.0",
+  "last_updated": "2025-01-01",
+  "issues": [
+    {
+      "id": "NET_001",
+      "issue": "DNS Resolution Failure",
+      "severity": "high",
+      "symptoms": [
+        "Internet physically connected (ping to IP works)",
+        "DNS name resolution fails (ping google.com fails with 'could not find host')",
+        "Browsers show DNS_PROBE_FINISHED_NXDOMAIN",
+        "Windows Event ID 1014 - Name resolution for hostname timed out",
+        "nslookup returns 'Server: UnKnown' or 'Non-existent domain'",
+        "High DNS query latency > 500ms"
+      ],
+      "root_causes": [
+        "DNS cache corruption",
+        "DNS client service stopped or crashed",
+        "ISP DNS server outage",
+        "DHCP-assigned DNS server unresponsive",
+        "Hosts file misconfiguration or malware tampering",
+        "VPN DNS leak or conflict",
+        "IPv6 DNS misconfiguration causing fallback failures"
+      ],
+      "diagnostic_commands": [
+        "Resolve-DnsName google.com -ErrorAction SilentlyContinue",
+        "Get-DnsClientCache | Select-Object -First 20",
+        "nslookup google.com 8.8.8.8",
+        "nslookup google.com 1.1.1.1",
+        "Test-NetConnection -ComputerName 8.8.8.8 -Port 53",
+        "Get-Service Dnscache | Select-Object Status",
+        "Get-NetIPConfiguration | Select-Object InterfaceAlias, IPv4Address, DNSServer"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "NET_001_S1",
+          "name": "Flush DNS Cache",
+          "description": "Clear Windows DNS resolver cache",
+          "command": "ipconfig /flushdns",
+          "risk": "safe",
+          "expected_outcome": "Corrupted DNS cache entries cleared; fresh lookups performed"
+        },
+        {
+          "action_id": "NET_001_S2",
+          "name": "Register DNS with DHCP",
+          "description": "Force re-registration of DNS entries",
+          "command": "ipconfig /registerdns",
+          "risk": "safe",
+          "expected_outcome": "DNS client re-registers machine name with DNS server"
+        },
+        {
+          "action_id": "NET_001_S3",
+          "name": "Restart DNS Client Service",
+          "description": "Restart the Windows DNS Client service",
+          "command": "Restart-Service Dnscache -Force",
+          "risk": "safe",
+          "expected_outcome": "DNS client service restarted with clean state"
+        },
+        {
+          "action_id": "NET_001_S4",
+          "name": "Set DNS to Public Resolver Temporarily",
+          "description": "Override DNS to Google or Cloudflare for immediate connectivity",
+          "command": "$adapter = Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1; Set-DnsClientServerAddress -InterfaceIndex $adapter.InterfaceIndex -ServerAddresses ('8.8.8.8','1.1.1.1')",
+          "risk": "safe",
+          "expected_outcome": "DNS resolves immediately via public server; ISP DNS bypassed"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "NET_001_R1",
+          "name": "Reset Winsock and TCP/IP Stack",
+          "description": "Full network stack reset via netsh",
+          "command": "netsh winsock reset; netsh int ip reset; netsh int tcp reset",
+          "risk": "high",
+          "requires_approval": true,
+          "reason": "Requires system reboot; may break VPN configurations and custom socket settings"
+        }
+      ],
+      "verification_steps": [
+        "Resolve-DnsName google.com returns valid IP within 2 seconds",
+        "Browser loads pages successfully",
+        "nslookup response time < 100ms",
+        "No new Event ID 1014 in last 5 minutes",
+        "DNS Client service status is Running"
+      ]
+    },
+    {
+      "id": "NET_002",
+      "issue": "Network Adapter Disconnected or Unresponsive",
+      "severity": "critical",
+      "symptoms": [
+        "Network adapter shows 'Not connected' or 'Limited connectivity'",
+        "Windows Event ID 4202 - NIC driver stopped",
+        "IP address shows 169.254.x.x (APIPA - DHCP failure)",
+        "ping 127.0.0.1 works but ping to gateway fails",
+        "Get-NetAdapter shows Status: Disconnected",
+        "No network icon in system tray or red X on network icon"
+      ],
+      "root_causes": [
+        "NIC driver crash or hang",
+        "DHCP server unreachable",
+        "Physical cable disconnection or WiFi signal loss",
+        "Power management putting NIC to sleep",
+        "NIC hardware fault",
+        "Windows network stack corruption"
+      ],
+      "diagnostic_commands": [
+        "Get-NetAdapter | Select-Object Name, Status, LinkSpeed, MediaType",
+        "Get-NetIPAddress | Where-Object {$_.AddressFamily -eq 'IPv4'} | Select-Object InterfaceAlias, IPAddress",
+        "Get-NetRoute -AddressFamily IPv4 | Where-Object {$_.DestinationPrefix -eq '0.0.0.0/0'}",
+        "Test-NetConnection -ComputerName 8.8.8.8",
+        "arp -a"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "NET_002_S1",
+          "name": "Disable and Re-enable Network Adapter",
+          "description": "Soft reset of the network adapter",
+          "command": "$adapter = Get-NetAdapter | Where-Object {$_.Status -ne 'Up'} | Select-Object -First 1; Disable-NetAdapter -Name $adapter.Name -Confirm:$false; Start-Sleep 3; Enable-NetAdapter -Name $adapter.Name",
+          "risk": "safe",
+          "expected_outcome": "Adapter reinitializes, DHCP lease renewed"
+        },
+        {
+          "action_id": "NET_002_S2",
+          "name": "Renew DHCP Lease",
+          "description": "Release and renew DHCP IP assignment",
+          "command": "ipconfig /release; Start-Sleep 2; ipconfig /renew",
+          "risk": "safe",
+          "expected_outcome": "Fresh IP address assigned from DHCP server"
+        },
+        {
+          "action_id": "NET_002_S3",
+          "name": "Disable NIC Power Management Sleep",
+          "description": "Prevent Windows from sleeping NIC to save power",
+          "command": "$adapter = Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1; $pnpDevice = Get-PnpDevice -FriendlyName \"*$($adapter.Name)*\"; $regPath = \"HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\$($pnpDevice.InstanceId)\\Device Parameters\\Power Management\"; Set-ItemProperty -Path $regPath -Name 'IdleTimerDelay' -Value 0",
+          "risk": "safe",
+          "expected_outcome": "NIC no longer enters power save mode; connection stability improves"
+        },
+        {
+          "action_id": "NET_002_S4",
+          "name": "Restart Network Location Awareness Service",
+          "description": "Restart NLA service to fix connectivity detection",
+          "command": "Restart-Service NlaSvc -Force; Restart-Service netprofm -Force",
+          "risk": "safe",
+          "expected_outcome": "Windows correctly detects network profile and connectivity"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "NET_002_R1",
+          "name": "Reinstall NIC Driver",
+          "description": "Uninstall and reinstall network adapter driver",
+          "command": "pnputil /enum-devices /class Net; pnputil /delete-driver {driver_oem.inf} /uninstall; # Then reinstall via Windows Update or manufacturer",
+          "risk": "high",
+          "requires_approval": true,
+          "reason": "Network will be fully disconnected during reinstall; requires local access"
+        }
+      ],
+      "verification_steps": [
+        "Get-NetAdapter shows Status: Up for target adapter",
+        "IP address is valid (not 169.254.x.x)",
+        "Default gateway reachable via ping",
+        "Test-NetConnection to 8.8.8.8 succeeds",
+        "Network icon shows connected in system tray"
+      ]
+    },
+    {
+      "id": "NET_003",
+      "issue": "High Network Latency or Packet Loss",
+      "severity": "medium",
+      "symptoms": [
+        "Ping to gateway > 50ms consistently",
+        "Packet loss > 1% to local gateway",
+        "Applications experiencing timeout errors",
+        "Network performance monitor shows high RTT",
+        "Video calls dropping or stuttering",
+        "Windows Event ID 4231 - TCP connection aborted"
+      ],
+      "root_causes": [
+        "Network congestion on LAN or WAN",
+        "Faulty cable or WiFi interference",
+        "QoS misconfiguration causing traffic deprioritization",
+        "Background bandwidth-heavy process (Windows Update, backup sync)",
+        "NIC driver performance bug",
+        "ISP or upstream routing issue"
+      ],
+      "diagnostic_commands": [
+        "ping 8.8.8.8 -n 50 | Select-String 'loss|Average'",
+        "Test-NetConnection -ComputerName 8.8.8.8 -DiagnoseRouting",
+        "Get-NetAdapterStatistics | Select-Object Name, ReceivedUnicastPackets, OutboundDiscardedPackets",
+        "netstat -b -n | Select-Object -First 30",
+        "tracert -d 8.8.8.8"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "NET_003_S1",
+          "name": "Identify and Throttle Bandwidth-Heavy Background Process",
+          "description": "Find and kill processes consuming high bandwidth",
+          "command": "Get-NetTCPConnection -State Established | Group-Object OwningProcess | Sort-Object Count -Descending | Select-Object -First 5 | ForEach-Object { Get-Process -Id $_.Name -ErrorAction SilentlyContinue | Select-Object Name, Id }",
+          "risk": "safe",
+          "expected_outcome": "Bandwidth hog identified for throttling or termination"
+        },
+        {
+          "action_id": "NET_003_S2",
+          "name": "Pause Windows Update Downloads",
+          "description": "Pause background Windows Update to free bandwidth",
+          "command": "Set-Service wuauserv -StartupType Disabled; Stop-Service wuauserv -Force",
+          "risk": "safe",
+          "expected_outcome": "Windows Update background download stops; latency improves"
+        },
+        {
+          "action_id": "NET_003_S3",
+          "name": "Reset TCP Congestion Window",
+          "description": "Reset TCP auto-tuning and congestion window",
+          "command": "netsh int tcp set global autotuninglevel=normal; netsh int tcp set global congestionprovider=ctcp",
+          "risk": "safe",
+          "expected_outcome": "TCP stack resets to normal tuning parameters"
+        }
+      ],
+      "risky_actions": [],
+      "verification_steps": [
+        "Ping to gateway stabilizes below 20ms",
+        "Packet loss drops to 0%",
+        "tracert shows no high-latency hop on local network",
+        "Application timeouts stop"
+      ]
+    },
+    {
+      "id": "NET_004",
+      "issue": "Firewall Blocking Legitimate Traffic",
+      "severity": "medium",
+      "symptoms": [
+        "Specific application cannot connect while others can",
+        "Windows Firewall audit event in Security log (Event ID 5157)",
+        "Application shows connection refused or timeout",
+        "netstat shows connection in SYN_SENT but never completes",
+        "Antivirus or third-party firewall blocking traffic"
+      ],
+      "root_causes": [
+        "Windows Firewall inbound/outbound rule blocking app",
+        "Third-party antivirus network shield over-blocking",
+        "Application path changed, breaking existing firewall rule",
+        "Corporate GPO pushing restrictive firewall rules"
+      ],
+      "diagnostic_commands": [
+        "Get-NetFirewallRule | Where-Object {$_.Enabled -eq 'True' -and $_.Action -eq 'Block'} | Select-Object DisplayName, Direction, Action",
+        "Get-WinEvent -LogName 'Security' | Where-Object {$_.Id -eq 5157} | Select-Object TimeCreated, Message -First 10",
+        "netsh advfirewall firewall show rule name=all | Select-String 'Block'"
+      ],
+      "safe_actions": [
+        {
+          "action_id": "NET_004_S1",
+          "name": "Create Firewall Allow Rule for Application",
+          "description": "Add explicit allow rule for blocked application",
+          "command": "New-NetFirewallRule -DisplayName 'EDITH Allow {app_name}' -Direction Outbound -Program '{app_path}' -Action Allow",
+          "risk": "safe",
+          "expected_outcome": "Application traffic allowed through firewall"
+        },
+        {
+          "action_id": "NET_004_S2",
+          "name": "Temporarily Disable Windows Firewall for Diagnosis",
+          "description": "Disable firewall on private profile temporarily",
+          "command": "Set-NetFirewallProfile -Profile Private -Enabled False",
+          "risk": "moderate",
+          "expected_outcome": "Confirms whether firewall is cause; re-enable immediately after test"
+        }
+      ],
+      "risky_actions": [
+        {
+          "action_id": "NET_004_R1",
+          "name": "Reset Windows Firewall to Defaults",
+          "description": "Restore all firewall rules to factory state",
+          "command": "netsh advfirewall reset",
+          "risk": "high",
+          "requires_approval": true,
+          "reason": "Removes all custom rules including those required by enterprise software"
+        }
+      ],
+      "verification_steps": [
+        "Application connects successfully",
+        "No new Event ID 5157 for target app in Security log",
+        "netstat shows ESTABLISHED connection for app"
+      ]
+    }
+  ]
+}

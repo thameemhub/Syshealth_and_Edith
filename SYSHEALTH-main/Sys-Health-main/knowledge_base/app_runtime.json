@@ -1,0 +1,502 @@
+{
+  "schema_version": "1.0.0",
+  "domain": "Application Runtime Knowledge",
+  "target_platform": "Windows Desktop / Laptop",
+  "audience": "mixed",
+  "autonomy_level": "aggressive",
+  "last_updated": "2025-01-01",
+  "entries": [
+
+    {
+      "issue_id": "APP_001",
+      "issue_name": "Chrome Renderer Crash",
+      "category": "browser",
+      "severity": "HIGH",
+      "symptoms": [
+        "tab shows Aw, Snap error",
+        "Chrome process spike in Task Manager",
+        "renderer process exits unexpectedly",
+        "page freezes and becomes unresponsive",
+        "multiple tabs crash simultaneously"
+      ],
+      "telemetry_conditions": {
+        "ram_usage_percent": ">85",
+        "chrome_process_count": ">20",
+        "page_fault_rate": ">500/sec"
+      },
+      "event_ids": [1000, 1002],
+      "root_causes": [
+        "RAM exhaustion across renderer processes",
+        "memory leak in active tab or extension",
+        "GPU-accelerated compositing failure",
+        "corrupted Chrome profile data",
+        "conflicting browser extension"
+      ],
+      "safe_actions": [
+        "kill_hung_renderer_processes",
+        "clear_chrome_cache",
+        "disable_hardware_acceleration_chrome",
+        "suspend_background_tabs"
+      ],
+      "risky_actions": [
+        "reset_chrome_profile",
+        "uninstall_reinstall_chrome",
+        "flush_dns_and_socket_pools"
+      ],
+      "rollback_actions": [
+        "restore_chrome_profile_from_backup",
+        "re-enable_hardware_acceleration"
+      ],
+      "verification_rules": [
+        "chrome_renderer_process_stable_5min",
+        "ram_usage < 80%",
+        "no_event_1000_recurrence"
+      ],
+      "escalation_rules": [
+        "if crash recurs within 30min after recovery: disable_all_extensions",
+        "if crash recurs 3 times in 1 hour: recommend_profile_reset"
+      ],
+      "prediction_rules": [
+        "if RAM > 80% sustained 10min AND chrome_tab_count > 15: warn_impending_crash"
+      ],
+      "recommendations": [
+        "Reduce open tab count below 10",
+        "Disable unused Chrome extensions",
+        "Enable Chrome's Memory Saver mode",
+        "Add more RAM if consistently above 80%"
+      ],
+      "plain_english": {
+        "consumer": "Chrome ran out of memory and had to close one or more of your tabs. This usually happens when too many tabs or browser add-ons are open at the same time.",
+        "technical": "Chrome renderer process terminated due to RAM exhaustion or memory leak. EDITH killed the hung renderer, cleared cache, and stabilized the process pool."
+      }
+    },
+
+    {
+      "issue_id": "APP_002",
+      "issue_name": "Chrome Memory Leak Escalation",
+      "category": "browser",
+      "severity": "MEDIUM",
+      "symptoms": [
+        "RAM usage climbs continuously over hours",
+        "Chrome tabs slow progressively",
+        "system swap file grows unexpectedly",
+        "browser unresponsive after extended use"
+      ],
+      "telemetry_conditions": {
+        "ram_growth_rate_mb_per_hour": ">500",
+        "chrome_working_set_mb": ">3000",
+        "page_file_usage_percent": ">60"
+      },
+      "event_ids": [2004],
+      "root_causes": [
+        "JavaScript memory leak in active web app",
+        "extension retaining DOM references",
+        "React or SPA framework not garbage collecting",
+        "Chrome DevTools open with heap snapshots"
+      ],
+      "safe_actions": [
+        "force_garbage_collection_chrome_devtools",
+        "suspend_inactive_tabs",
+        "restart_chrome_renderer_process"
+      ],
+      "risky_actions": [
+        "kill_all_chrome_processes_and_restart",
+        "disable_extensions_one_by_one_isolation"
+      ],
+      "rollback_actions": [
+        "restore_previous_tab_session"
+      ],
+      "verification_rules": [
+        "ram_growth_rate < 100mb/hr after recovery",
+        "chrome_working_set < 2000mb"
+      ],
+      "escalation_rules": [
+        "if leak rate not reduced after 2 recovery attempts: isolate extensions",
+        "if system RAM > 90%: emergency kill chrome and alert user"
+      ],
+      "prediction_rules": [
+        "if ram_growth_rate > 300mb/hr sustained 20min: predict crash within 45min"
+      ],
+      "recommendations": [
+        "Restart Chrome every 4-6 hours of heavy use",
+        "Use Chrome Task Manager (Shift+Esc) to identify leaking tabs",
+        "Avoid keeping web apps like Gmail or Notion open indefinitely without refresh"
+      ],
+      "plain_english": {
+        "consumer": "Chrome is slowly eating up your computer's memory. If left unchecked, your PC will become sluggish. EDITH is managing this automatically.",
+        "technical": "Progressive heap growth detected in Chrome renderer. Leak rate threshold exceeded. EDITH initiated tab suspension and renderer restart to reclaim working set."
+      }
+    },
+
+    {
+      "issue_id": "APP_003",
+      "issue_name": "Discord GPU Overload / Black Screen",
+      "category": "electron_app",
+      "severity": "HIGH",
+      "symptoms": [
+        "Discord window goes black",
+        "GPU usage spikes when Discord is open",
+        "Discord freezes during video calls or screen share",
+        "high VRAM consumption from Discord process"
+      ],
+      "telemetry_conditions": {
+        "gpu_usage_percent": ">70",
+        "vram_usage_percent": ">80",
+        "discord_gpu_process_mb": ">500"
+      },
+      "event_ids": [4101, 1000],
+      "root_causes": [
+        "Discord hardware acceleration consuming excess VRAM",
+        "Electron Chromium GPU process conflict",
+        "outdated GPU driver incompatible with Discord renderer",
+        "screen share or video stream GPU encoding failure"
+      ],
+      "safe_actions": [
+        "disable_hardware_acceleration_discord",
+        "restart_discord_process",
+        "clear_discord_gpu_cache",
+        "lower_discord_video_quality"
+      ],
+      "risky_actions": [
+        "reinstall_discord",
+        "rollback_gpu_driver"
+      ],
+      "rollback_actions": [
+        "re-enable_hardware_acceleration_discord"
+      ],
+      "verification_rules": [
+        "discord_stable_5min_no_blackout",
+        "gpu_usage < 60% while discord_open",
+        "vram < 75%"
+      ],
+      "escalation_rules": [
+        "if blackout recurs after hardware accel disabled: recommend driver update",
+        "if discord causes GPU TDR: quarantine discord GPU process"
+      ],
+      "prediction_rules": [
+        "if vram > 85% AND discord_screen_sharing = true: warn GPU blackout imminent"
+      ],
+      "recommendations": [
+        "Disable Discord hardware acceleration in Settings > Advanced",
+        "Update GPU drivers to latest stable version",
+        "Reduce Discord video call quality if on older GPU"
+      ],
+      "plain_english": {
+        "consumer": "Discord is pushing your graphics card too hard, causing it to go black or freeze. EDITH has turned off Discord's graphics acceleration to fix this.",
+        "technical": "Discord Electron GPU process exceeded VRAM budget, triggering GPU TDR risk. EDITH disabled hardware acceleration and cleared GPU cache to restore stability."
+      }
+    },
+
+    {
+      "issue_id": "APP_004",
+      "issue_name": "VS Code Instability / Extension Overload",
+      "category": "developer_tool",
+      "severity": "MEDIUM",
+      "symptoms": [
+        "VS Code becomes sluggish after startup",
+        "IntelliSense stops responding",
+        "language server crashes repeatedly",
+        "high CPU usage from VS Code helper processes",
+        "extension host terminates unexpectedly"
+      ],
+      "telemetry_conditions": {
+        "vscode_cpu_percent": ">40",
+        "vscode_ram_mb": ">1500",
+        "extension_host_restarts_per_hour": ">3"
+      },
+      "event_ids": [1000, 1002],
+      "root_causes": [
+        "too many active extensions consuming host memory",
+        "language server process memory leak",
+        "large workspace with unfiltered file watchers",
+        "conflicting extensions causing host crash",
+        "corrupted extension installation"
+      ],
+      "safe_actions": [
+        "restart_vscode_extension_host",
+        "disable_non_essential_extensions",
+        "clear_vscode_cache_and_logs",
+        "limit_file_watcher_scope"
+      ],
+      "risky_actions": [
+        "reset_vscode_user_settings",
+        "uninstall_reinstall_problematic_extension"
+      ],
+      "rollback_actions": [
+        "restore_vscode_settings_from_backup",
+        "re-enable_extensions_selectively"
+      ],
+      "verification_rules": [
+        "vscode_cpu < 20% at idle",
+        "extension_host_stable_10min",
+        "intellisense_response_time < 300ms"
+      ],
+      "escalation_rules": [
+        "if extension host crashes 5 times in 1 hour: disable all non-Microsoft extensions",
+        "if RAM > 2GB sustained: recommend workspace split"
+      ],
+      "prediction_rules": [
+        "if extension_count > 30 AND vscode_ram > 1200mb: warn instability likely"
+      ],
+      "recommendations": [
+        "Keep active extensions below 20",
+        "Use workspace-specific extension profiles",
+        "Add large folders (node_modules, .git) to files.watcherExclude",
+        "Restart VS Code daily during heavy development sessions"
+      ],
+      "plain_english": {
+        "consumer": "Your code editor is running too many add-ons and slowing down. EDITH has restarted the extension system to speed things back up.",
+        "technical": "VS Code extension host memory exhaustion detected. EDITH restarted the host process, cleared stale caches, and disabled non-essential extensions to restore IDE performance."
+      }
+    },
+
+    {
+      "issue_id": "APP_005",
+      "issue_name": "Electron App Renderer Hang",
+      "category": "electron_app",
+      "severity": "HIGH",
+      "symptoms": [
+        "Electron app window becomes unresponsive",
+        "spinning cursor on app interaction",
+        "app UI freezes while background process runs",
+        "Not Responding shown in Task Manager"
+      ],
+      "telemetry_conditions": {
+        "renderer_response_time_ms": ">5000",
+        "app_cpu_percent": ">60",
+        "ui_thread_blocked": true
+      },
+      "event_ids": [1002, 1000],
+      "root_causes": [
+        "heavy synchronous operation blocking main thread",
+        "IPC message queue overflow between main and renderer",
+        "memory pressure causing GC pause in V8",
+        "deadlocked async operation in renderer",
+        "GPU compositing failure in Electron frame"
+      ],
+      "safe_actions": [
+        "send_renderer_unresponsive_recovery_signal",
+        "kill_and_restart_renderer_process",
+        "clear_electron_gpu_cache",
+        "reduce_electron_process_priority"
+      ],
+      "risky_actions": [
+        "force_kill_all_app_processes_and_restart",
+        "disable_electron_hardware_acceleration"
+      ],
+      "rollback_actions": [
+        "restore_app_window_state_from_session"
+      ],
+      "verification_rules": [
+        "app_ui_responsive_within_2sec",
+        "renderer_cpu < 30%",
+        "no_repeated_hang_within_15min"
+      ],
+      "escalation_rules": [
+        "if hang recurs 3 times/hr: disable GPU acceleration for app",
+        "if hang persists after restart: recommend app reinstall"
+      ],
+      "prediction_rules": [
+        "if renderer_memory > 800mb AND ipc_queue_depth > 100: warn hang risk"
+      ],
+      "recommendations": [
+        "Keep Electron apps updated to latest version",
+        "Avoid running multiple heavy Electron apps simultaneously",
+        "Check for app-specific GPU acceleration settings"
+      ],
+      "plain_english": {
+        "consumer": "Your app froze because it got overwhelmed with too much work at once. EDITH has restarted it to restore normal operation.",
+        "technical": "Electron renderer thread blocked. Main process IPC backlog or V8 GC pause suspected. EDITH killed renderer, cleared GPU cache, and restored process to functional state."
+      }
+    },
+
+    {
+      "issue_id": "APP_006",
+      "issue_name": "Microsoft Office Application Crash",
+      "category": "office",
+      "severity": "HIGH",
+      "symptoms": [
+        "Word, Excel, or PowerPoint closes unexpectedly",
+        "Office app freezes during save or autosave",
+        "crash on opening large documents",
+        "COM add-in causing Office instability"
+      ],
+      "telemetry_conditions": {
+        "office_cpu_percent": ">70",
+        "office_ram_mb": ">2000",
+        "autosave_failure_count": ">2"
+      },
+      "event_ids": [1000, 1001],
+      "root_causes": [
+        "corrupt Office document or template",
+        "faulty COM add-in interfering with process",
+        "Office update partially applied",
+        "antivirus blocking Office file access",
+        "insufficient RAM for large spreadsheet or deck"
+      ],
+      "safe_actions": [
+        "restart_office_application",
+        "disable_com_addins",
+        "clear_office_temp_files",
+        "run_office_safe_mode"
+      ],
+      "risky_actions": [
+        "repair_office_installation",
+        "reset_office_registry_keys"
+      ],
+      "rollback_actions": [
+        "recover_autosave_document",
+        "re-enable_com_addins_selectively"
+      ],
+      "verification_rules": [
+        "office_app_stable_10min",
+        "document_open_without_crash",
+        "autosave_succeeding"
+      ],
+      "escalation_rules": [
+        "if crash recurs after safe mode: recommend Office repair",
+        "if data loss detected: trigger document recovery workflow"
+      ],
+      "prediction_rules": [
+        "if autosave_failures > 1 AND office_cpu > 60%: warn imminent crash"
+      ],
+      "recommendations": [
+        "Keep Office updated via Microsoft Update",
+        "Disable unnecessary COM add-ins",
+        "Avoid editing very large files over network shares",
+        "Run Office Repair tool quarterly"
+      ],
+      "plain_english": {
+        "consumer": "Your Office program crashed, possibly due to a bad add-on or a corrupted file. EDITH has recovered it and disabled problematic components.",
+        "technical": "Office process terminated abnormally. COM add-in or corrupt document suspected. EDITH launched app in safe mode, cleared temp files, and isolated faulty add-in."
+      }
+    },
+
+    {
+      "issue_id": "APP_007",
+      "issue_name": "Steam / Game Launcher Crash or Freeze",
+      "category": "gaming",
+      "severity": "MEDIUM",
+      "symptoms": [
+        "Steam client crashes on startup",
+        "game fails to launch after clicking Play",
+        "Steam WebHelper process consuming high CPU",
+        "game crashes to desktop mid-session",
+        "Steam overlay causes game freeze"
+      ],
+      "telemetry_conditions": {
+        "steam_cpu_percent": ">30",
+        "steamwebhelper_ram_mb": ">800",
+        "gpu_usage_drop_sudden_percent": ">50"
+      },
+      "event_ids": [1000, 4101],
+      "root_causes": [
+        "Steam WebHelper memory leak",
+        "corrupt game files in Steam library",
+        "Steam overlay conflicting with game DX/Vulkan layer",
+        "GPU driver crash triggered by game load",
+        "antivirus blocking game executable"
+      ],
+      "safe_actions": [
+        "restart_steam_client",
+        "kill_steamwebhelper_process",
+        "disable_steam_overlay_for_game",
+        "verify_game_files_integrity"
+      ],
+      "risky_actions": [
+        "clear_steam_download_cache",
+        "reinstall_directx_redistributables",
+        "rollback_gpu_driver"
+      ],
+      "rollback_actions": [
+        "re-enable_steam_overlay",
+        "restore_game_config_backup"
+      ],
+      "verification_rules": [
+        "game_launches_successfully",
+        "steamwebhelper_ram < 400mb",
+        "no_gpu_crash_within_30min_of_gaming"
+      ],
+      "escalation_rules": [
+        "if game crashes 3 times in session: verify integrity of game files",
+        "if GPU TDR occurs during game: recommend driver update"
+      ],
+      "prediction_rules": [
+        "if steamwebhelper_ram > 700mb: warn steam instability likely",
+        "if gpu_temp > 85 during gaming: warn thermal throttle or crash risk"
+      ],
+      "recommendations": [
+        "Disable Steam overlay for games that don't need it",
+        "Regularly verify game file integrity",
+        "Keep GPU drivers updated for best game compatibility",
+        "Monitor GPU temps during gaming sessions"
+      ],
+      "plain_english": {
+        "consumer": "Your game or Steam crashed, likely due to a corrupted file or graphics issue. EDITH has restarted the affected components and verified your game files.",
+        "technical": "Steam client or game process terminated. WebHelper memory leak or GPU driver conflict identified. EDITH killed WebHelper, disabled overlay, and initiated file integrity check."
+      }
+    },
+
+    {
+      "issue_id": "APP_008",
+      "issue_name": "Application Crash Loop",
+      "category": "general",
+      "severity": "CRITICAL",
+      "symptoms": [
+        "app crashes immediately on startup repeatedly",
+        "application restarted more than 3 times in 5 minutes",
+        "app leaves crash dump files in temp folder",
+        "Windows Error Reporting trigger multiple times"
+      ],
+      "telemetry_conditions": {
+        "crash_count_per_5min": ">3",
+        "crash_dump_files_count": ">2",
+        "wer_reports_per_hour": ">5"
+      },
+      "event_ids": [1000, 1001, 1002],
+      "root_causes": [
+        "corrupted application installation",
+        "missing or incompatible DLL dependency",
+        "corrupted user profile data for app",
+        "Windows update breaking app compatibility",
+        "conflicting software or DLL hijacking"
+      ],
+      "safe_actions": [
+        "stop_crash_loop_prevent_auto_restart",
+        "collect_crash_dump_for_analysis",
+        "clear_app_local_appdata_cache",
+        "run_app_as_administrator_test"
+      ],
+      "risky_actions": [
+        "reinstall_application_clean",
+        "restore_app_from_known_good_backup",
+        "run_sfc_scannow_for_dll_repair"
+      ],
+      "rollback_actions": [
+        "restore_previous_app_version",
+        "undo_recent_windows_update"
+      ],
+      "verification_rules": [
+        "app_launches_without_crash",
+        "no_wer_event_for_15min",
+        "crash_dump_not_regenerated"
+      ],
+      "escalation_rules": [
+        "if reinstall fails to fix: check for DLL conflicts",
+        "if DLL conflict found: isolate conflicting software"
+      ],
+      "prediction_rules": [
+        "if crash_count_per_5min > 2: predict loop within 10min"
+      ],
+      "recommendations": [
+        "Reinstall the application cleanly",
+        "Check for conflicting software recently installed",
+        "Restore Windows to a previous restore point if needed"
+      ],
+      "plain_english": {
+        "consumer": "Your application is stuck in a crash loop — it keeps crashing the moment it starts. EDITH has stopped the cycle and is working to repair the app.",
+        "technical": "Crash loop detected. Application terminated and auto-restart halted. Crash dump collected. EDITH initiated cache clear and DLL dependency validation."
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+﻿python : C:\U-SYSHEALTH+\Sys-Health-main\engine\gpu_detector.py:26: FutureWarning: The pynvml package is deprecated. 
+Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of 
+the package that installed pynvml for you.
+At line:1 char:32
++ $env:PYTHONIOENCODING='utf-8'; python -u main.py 2>build_err.txt
++                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\U-SYSHEALTH+...pynvml for you.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  import pynvml

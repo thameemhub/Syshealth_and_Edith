@@ -1,0 +1,240 @@
+{
+  "schema_version": "1.0.0",
+  "domain": "Event Log Knowledge",
+  "target_platform": "Windows Desktop / Laptop",
+  "last_updated": "2025-01-01",
+  "events": [
+
+    {
+      "event_id": 4101,
+      "source": "Display",
+      "log": "System",
+      "title": "GPU Driver Timeout / TDR",
+      "severity": "HIGH",
+      "meaning": "The GPU driver stopped responding and was successfully reset by Windows. The Timeout Detection and Recovery (TDR) mechanism fired.",
+      "common_causes": ["VRAM exhaustion", "GPU overheating", "Outdated or buggy GPU driver", "GPU overclock instability", "PCIe slot power issue"],
+      "correlated_telemetry": {
+        "gpu_temp_celsius": ">85",
+        "vram_usage_percent": ">90",
+        "tdr_count_per_hour": ">1"
+      },
+      "recovery_workflows": ["REC_003"],
+      "verification_rules": ["REC_VER_003"],
+      "escalation": "If TDR count > 3/hour: proceed to GPU driver reinstall",
+      "risk_level": "HIGH — repeated TDRs can corrupt GPU driver state",
+      "plain_english": {
+        "consumer": "Your graphics card froze and restarted itself. EDITH detected this and is working to stabilize it.",
+        "technical": "Event 4101 from Display source in System log. TDR triggered. GPU driver successfully recovered. EDITH correlating with temperature and VRAM data."
+      }
+    },
+
+    {
+      "event_id": 2004,
+      "source": "Resource-Exhaustion-Detector",
+      "log": "Application",
+      "title": "Low Virtual Memory / RAM Exhaustion",
+      "severity": "HIGH",
+      "meaning": "Windows detected that physical memory is critically low and the system is at risk of running out of virtual memory entirely.",
+      "common_causes": ["Memory leak in running process", "Too many heavy applications open", "Insufficient physical RAM", "Page file too small"],
+      "correlated_telemetry": {
+        "available_ram_mb": "<256",
+        "pagefile_usage_percent": ">75",
+        "hard_fault_rate_per_sec": ">100"
+      },
+      "recovery_workflows": ["REC_002"],
+      "verification_rules": ["REC_VER_002"],
+      "escalation": "If RAM stays >90% after recovery: kill top memory process",
+      "risk_level": "CRITICAL — system instability and process termination imminent",
+      "plain_english": {
+        "consumer": "Windows is running critically low on memory. EDITH is clearing up space to prevent your PC from crashing.",
+        "technical": "Event 2004 from Resource-Exhaustion-Detector. Physical and virtual memory critically depleted. EDITH initiated standby list clear and process suspension."
+      }
+    },
+
+    {
+      "event_id": 1014,
+      "source": "DNS-Client",
+      "log": "System",
+      "title": "DNS Name Resolution Timeout",
+      "severity": "MEDIUM",
+      "meaning": "Windows DNS client timed out while trying to resolve a hostname. The configured DNS server did not respond in time.",
+      "common_causes": ["ISP DNS server degraded", "DNS cache corruption", "Network adapter instability", "VPN DNS conflict", "Router DNS misconfiguration"],
+      "correlated_telemetry": {
+        "dns_latency_ms": ">500",
+        "dns_failure_rate_percent": ">5",
+        "network_packet_loss_percent": ">2"
+      },
+      "recovery_workflows": ["REC_001"],
+      "verification_rules": ["REC_VER_001"],
+      "escalation": "If DNS failures persist after flush: reset Winsock and set alternate DNS",
+      "risk_level": "MEDIUM — internet connectivity degraded",
+      "plain_english": {
+        "consumer": "Your computer couldn't reach the service that translates website names into addresses. EDITH is fixing this.",
+        "technical": "Event 1014 from DNS-Client. Name resolution timeout. EDITH initiated DNS flush, Winsock reset, and fallback DNS configuration."
+      }
+    },
+
+    {
+      "event_id": 41,
+      "source": "Microsoft-Windows-Kernel-Power",
+      "log": "System",
+      "title": "Unexpected Shutdown / System Reboot Without Clean Shutdown",
+      "severity": "CRITICAL",
+      "meaning": "The system rebooted without a clean shutdown sequence. Indicates a crash, power loss, or forced reset occurred.",
+      "common_causes": ["BSOD / kernel panic", "Power failure or surge", "Thermal shutdown", "Hardware failure", "Overclocking instability"],
+      "correlated_telemetry": {
+        "bsod_minidump_present": true,
+        "prior_thermal_events": ">0",
+        "hardware_error_events_prior_hour": ">5"
+      },
+      "recovery_workflows": ["REC_007"],
+      "verification_rules": ["REC_VER_007"],
+      "escalation": "Analyze minidump for stop code. Correlate with thermal and hardware events.",
+      "risk_level": "CRITICAL — data loss likely, hardware investigation required",
+      "plain_english": {
+        "consumer": "Your computer crashed or lost power without shutting down properly. EDITH is investigating the cause.",
+        "technical": "Event 41 Kernel-Power. BugcheckCode analysis initiated. Minidump collected. Prior event correlation in progress."
+      }
+    },
+
+    {
+      "event_id": 6008,
+      "source": "EventLog",
+      "log": "System",
+      "title": "Unexpected System Shutdown Recorded",
+      "severity": "HIGH",
+      "meaning": "Windows logged that the previous shutdown at a specific time was unexpected — the system did not shut down cleanly.",
+      "common_causes": ["Power failure", "BSOD on previous boot", "Hard reset by user", "Critical hardware failure"],
+      "correlated_telemetry": {
+        "event_41_present": true,
+        "minidump_files_count": ">0"
+      },
+      "recovery_workflows": ["REC_007"],
+      "verification_rules": ["REC_VER_007"],
+      "escalation": "Pair with Event 41 analysis for root cause",
+      "risk_level": "HIGH — indicates recurring instability if seen frequently",
+      "plain_english": {
+        "consumer": "Windows noticed your computer didn't shut down correctly last time. EDITH is checking if something is wrong.",
+        "technical": "Event 6008 from EventLog source. Dirty shutdown logged. EDITH correlating with Event 41 and minidump for root cause."
+      }
+    },
+
+    {
+      "event_id": 1000,
+      "source": "Application Error",
+      "log": "Application",
+      "title": "Application Crash",
+      "severity": "HIGH",
+      "meaning": "An application terminated unexpectedly. The faulting module and exception code identify the crash origin.",
+      "common_causes": ["Access violation in app code", "Null pointer dereference", "Stack overflow", "Corrupted heap", "DLL conflict or missing dependency"],
+      "correlated_telemetry": {
+        "crash_dump_present": true,
+        "faulting_module": "identify_from_event",
+        "exception_code": "identify_from_event"
+      },
+      "exception_codes": {
+        "0xC0000005": "Access Violation — app tried to access invalid memory",
+        "0xC000001D": "Illegal instruction — corrupt binary or wrong CPU instruction",
+        "0x80000003": "Breakpoint hit — debug assertion in release build",
+        "0xC0000409": "Stack buffer overflow detected",
+        "0xC0000374": "Heap corruption detected"
+      },
+      "recovery_workflows": ["REC_004", "REC_008", "REC_010"],
+      "verification_rules": ["REC_VER_004", "REC_VER_010"],
+      "escalation": "If recurs 3+ times/hour: initiate crash loop workflow",
+      "risk_level": "HIGH — data loss possible if unsaved work in crashing app",
+      "plain_english": {
+        "consumer": "A program crashed. EDITH has noted the details and will work to prevent it from happening again.",
+        "technical": "Event 1000 Application Error. Faulting module and exception code logged. EDITH correlating crash pattern with known signatures."
+      }
+    },
+
+    {
+      "event_id": 1001,
+      "source": "Windows Error Reporting",
+      "log": "Application",
+      "title": "Application Crash Report Submitted",
+      "severity": "MEDIUM",
+      "meaning": "Windows Error Reporting has collected and queued a crash report for the faulting application. Indicates a crash occurred and was captured.",
+      "common_causes": ["Follows Event 1000 crash", "Application hang resolved by WER"],
+      "correlated_telemetry": {
+        "linked_event_1000": true
+      },
+      "recovery_workflows": ["REC_004"],
+      "verification_rules": ["REC_VER_004"],
+      "escalation": "High frequency WER events for same app: initiate crash loop detection",
+      "risk_level": "LOW-MEDIUM — informational, paired with 1000 for diagnosis",
+      "plain_english": {
+        "consumer": "Windows has captured details about the crash for EDITH to analyse.",
+        "technical": "Event 1001 WER. Crash report generated and queued. EDITH consuming crash dump for forensic analysis."
+      }
+    },
+
+    {
+      "event_id": 1002,
+      "source": "Application Hang",
+      "log": "Application",
+      "title": "Application Hang Detected",
+      "severity": "HIGH",
+      "meaning": "Windows detected that an application's main thread stopped responding for more than 5 seconds.",
+      "common_causes": ["Deadlock in application code", "Blocking synchronous I/O on slow storage", "Waiting for unresponsive network resource", "GPU driver stall", "Memory pressure causing extreme paging"],
+      "correlated_telemetry": {
+        "process_responding": false,
+        "cpu_usage_spike": true,
+        "disk_io_high": "possible"
+      },
+      "recovery_workflows": ["REC_004"],
+      "verification_rules": ["REC_VER_004"],
+      "escalation": "If hang recurs after restart: investigate specific operation causing block",
+      "risk_level": "HIGH — potential data loss if app has unsaved state",
+      "plain_english": {
+        "consumer": "A program stopped responding. EDITH has detected this and will restart it if it doesn't recover on its own.",
+        "technical": "Event 1002 Application Hang. Main thread non-responsive. EDITH initiated process responsiveness check and recovery."
+      }
+    },
+
+    {
+      "event_id": 7031,
+      "source": "Service Control Manager",
+      "log": "System",
+      "title": "Service Terminated Unexpectedly",
+      "severity": "HIGH",
+      "meaning": "A Windows service terminated without being stopped deliberately. Recovery actions have been triggered.",
+      "common_causes": ["Service binary crash", "Resource exhaustion", "Dependency service failure", "Malware terminating service", "Corrupted service binary"],
+      "correlated_telemetry": {
+        "service_name": "from_event_details",
+        "termination_count": "from_event_details"
+      },
+      "recovery_workflows": ["REC_007"],
+      "verification_rules": ["REC_VER_007"],
+      "escalation": "If service crashes > 3 times: run SFC and investigate dependencies",
+      "risk_level": "HIGH — dependent functionality will be broken until service restarts",
+      "plain_english": {
+        "consumer": "An important Windows background service stopped unexpectedly. EDITH is restarting it.",
+        "technical": "Event 7031 Service Control Manager. Unexpected service termination. EDITH auto-restarting service and checking dependency chain."
+      }
+    },
+
+    {
+      "event_id": 7034,
+      "source": "Service Control Manager",
+      "log": "System",
+      "title": "Service Crashed Unexpectedly",
+      "severity": "HIGH",
+      "meaning": "A service crashed (as opposed to being stopped). Often indicates a more severe issue than Event 7031.",
+      "common_causes": ["Service access violation", "Corrupted service DLL", "Incompatible update to service binary", "Third-party driver conflict"],
+      "correlated_telemetry": {
+        "service_name": "from_event_details",
+        "crash_count_today": "track"
+      },
+      "recovery_workflows": ["REC_007"],
+      "verification_rules": ["REC_VER_007"],
+      "escalation": "Multiple 7034 events: suspect OS corruption or malware",
+      "risk_level": "HIGH — service binary integrity suspect",
+      "plain_english": {
+        "consumer": "A Windows service crashed. EDITH is investigating and has restarted the service.",
+        "technical": "Event 7034 SCM. Service crash (not clean stop). EDITH triggered SFC validation and service restart."
+      }
+    }
+  ]
+}

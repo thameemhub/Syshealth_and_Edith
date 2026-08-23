@@ -1,0 +1,544 @@
+{
+  "schema_version": "1.0.0",
+  "domain": "Recovery Knowledge",
+  "target_platform": "Windows Desktop / Laptop",
+  "audience": "mixed",
+  "autonomy_level": "aggressive",
+  "last_updated": "2025-01-01",
+  "recovery_workflows": [
+
+    {
+      "workflow_id": "REC_001",
+      "workflow_name": "Flush DNS and Reset Network Stack",
+      "category": "network",
+      "risk_level": "SAFE",
+      "requires_admin": true,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "DNS failure rate > 10%",
+        "Event ID 1014 present",
+        "Browser showing DNS resolution errors"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "flush_dns_cache",
+          "command": "ipconfig /flushdns",
+          "expected_output": "Successfully flushed the DNS Resolver Cache",
+          "on_failure": "continue_to_next_step"
+        },
+        {
+          "step": 2,
+          "action": "reset_winsock",
+          "command": "netsh winsock reset",
+          "expected_output": "Winsock reset completed",
+          "on_failure": "log_and_escalate"
+        },
+        {
+          "step": 3,
+          "action": "release_ip",
+          "command": "ipconfig /release",
+          "expected_output": "IP address released",
+          "on_failure": "continue_to_next_step"
+        },
+        {
+          "step": 4,
+          "action": "renew_ip",
+          "command": "ipconfig /renew",
+          "expected_output": "IP address obtained",
+          "on_failure": "log_and_escalate"
+        },
+        {
+          "step": 5,
+          "action": "set_cloudflare_dns",
+          "command": "netsh interface ip set dns name=\"Wi-Fi\" static 1.1.1.1 && netsh interface ip add dns name=\"Wi-Fi\" 1.0.0.1 index=2",
+          "expected_output": "DNS set successfully",
+          "on_failure": "continue_with_original_dns"
+        }
+      ],
+      "verification": "REC_VER_001",
+      "rollback": {
+        "action": "restore_dhcp_dns",
+        "command": "netsh interface ip set dns name=\"Wi-Fi\" dhcp",
+        "trigger": "dns_worse_after_recovery"
+      },
+      "plain_english": {
+        "consumer": "EDITH cleared your computer's website address book and refreshed your internet connection settings.",
+        "technical": "DNS cache flushed, Winsock catalog reset, DHCP lease renewed, fallback DNS set to Cloudflare 1.1.1.1."
+      }
+    },
+
+    {
+      "workflow_id": "REC_002",
+      "workflow_name": "Clear Standby RAM and Reclaim Memory",
+      "category": "memory",
+      "risk_level": "SAFE",
+      "requires_admin": true,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "Available RAM < 300MB",
+        "Hard fault rate > 100/sec",
+        "RAM usage > 90%"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "identify_top_memory_process",
+          "command": "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 Name, WorkingSet64 | ConvertTo-Json",
+          "expected_output": "JSON list of top memory consumers",
+          "on_failure": "continue_to_next_step"
+        },
+        {
+          "step": 2,
+          "action": "clear_standby_memory",
+          "command": "RAMMap.exe -Ec",
+          "note": "Requires RAMMap from Sysinternals or equivalent EmptyStandbyList.exe",
+          "expected_output": "Standby memory cleared",
+          "on_failure": "skip_and_continue"
+        },
+        {
+          "step": 3,
+          "action": "suspend_background_services",
+          "command": "Get-Service | Where-Object {$_.Status -eq 'Running' -and $_.StartType -eq 'Automatic'} | Where-Object {$_.Name -notin @('wuauserv','WinDefend','EventLog','Schedule','Dnscache')} | Stop-Service -Force",
+          "expected_output": "Non-critical services suspended",
+          "on_failure": "log_and_continue"
+        },
+        {
+          "step": 4,
+          "action": "lower_leaking_process_priority",
+          "command": "Get-Process -Name <top_consumer> | ForEach-Object { $_.PriorityClass = 'BelowNormal' }",
+          "expected_output": "Priority lowered",
+          "on_failure": "skip"
+        }
+      ],
+      "verification": "REC_VER_002",
+      "rollback": {
+        "action": "restart_suspended_services",
+        "command": "Start-Service <service_names>",
+        "trigger": "system_function_degraded_after_recovery"
+      },
+      "plain_english": {
+        "consumer": "EDITH freed up memory by clearing unused data and pausing background programs your computer doesn't need right now.",
+        "technical": "Standby memory list cleared via EmptyStandbyList. Non-essential services suspended. Top memory consumer priority lowered to reclaim available RAM."
+      }
+    },
+
+    {
+      "workflow_id": "REC_003",
+      "workflow_name": "Restart Display Driver (Soft GPU Reset)",
+      "category": "gpu",
+      "risk_level": "SAFE",
+      "requires_admin": false,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "Event ID 4101 detected",
+        "GPU TDR count > 1 in past hour",
+        "Screen flicker or blackout observed"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "soft_reset_display_driver",
+          "command": "Win+Ctrl+Shift+B (keyboard shortcut trigger) or via Display Driver Restart API",
+          "expected_output": "Screen flickers briefly, driver restarts",
+          "on_failure": "escalate_to_hard_reset"
+        },
+        {
+          "step": 2,
+          "action": "clear_gpu_shader_cache",
+          "command": "Remove-Item -Path \"$env:LOCALAPPDATA\\NVIDIA\\DXCache\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path \"$env:LOCALAPPDATA\\AMD\\GLCache\" -Recurse -Force -ErrorAction SilentlyContinue",
+          "expected_output": "Cache directories cleared",
+          "on_failure": "log_and_continue"
+        },
+        {
+          "step": 3,
+          "action": "reduce_gpu_process_load",
+          "command": "Get-Process | Where-Object {$_.MainWindowTitle -ne ''} | Sort-Object CPU -Descending | Select-Object -First 3 | ForEach-Object { $_.PriorityClass = 'BelowNormal' }",
+          "expected_output": "GPU-intensive processes deprioritized",
+          "on_failure": "log"
+        }
+      ],
+      "verification": "REC_VER_003",
+      "rollback": {
+        "action": "restore_process_priorities",
+        "command": "Restore previous priority class",
+        "trigger": "display_still_unstable_after_recovery"
+      },
+      "plain_english": {
+        "consumer": "EDITH restarted your graphics system and cleared its memory cache. Your screen may have flickered briefly — that was the fix.",
+        "technical": "Display driver soft reset triggered. Shader cache cleared for NVIDIA/AMD. GPU-intensive process priorities reduced to lower VRAM pressure."
+      }
+    },
+
+    {
+      "workflow_id": "REC_004",
+      "workflow_name": "Kill Hung Renderer Process",
+      "category": "application",
+      "risk_level": "MODERATE",
+      "requires_admin": false,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "Renderer process unresponsive > 10 seconds",
+        "App shows Not Responding in Task Manager",
+        "UI thread blocked confirmed"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "identify_hung_process",
+          "command": "Get-Process | Where-Object {$_.Responding -eq $false} | Select-Object Id, Name, CPU, WorkingSet64 | ConvertTo-Json",
+          "expected_output": "List of unresponsive processes",
+          "on_failure": "manual_identification_required"
+        },
+        {
+          "step": 2,
+          "action": "send_wm_close_signal",
+          "command": "Stop-Process -Id <pid> -Force",
+          "expected_output": "Process terminated",
+          "on_failure": "force_kill"
+        },
+        {
+          "step": 3,
+          "action": "restart_app_process",
+          "command": "Start-Process <app_executable>",
+          "expected_output": "App restarted successfully",
+          "on_failure": "log_and_alert_user"
+        },
+        {
+          "step": 4,
+          "action": "clear_app_temp_files",
+          "command": "Remove-Item -Path \"$env:TEMP\\<app_name>*\" -Recurse -Force -ErrorAction SilentlyContinue",
+          "expected_output": "Temp files cleared",
+          "on_failure": "skip"
+        }
+      ],
+      "verification": "REC_VER_004",
+      "rollback": {
+        "action": "restore_app_session_if_available",
+        "command": "App-specific session restore",
+        "trigger": "user_data_loss_detected"
+      },
+      "plain_english": {
+        "consumer": "EDITH closed the frozen application and relaunched it for you. Any unsaved work in that window may have been lost.",
+        "technical": "Unresponsive process identified and terminated via Stop-Process. App relaunched. Temp file residue cleared. Session restore attempted if app supports it."
+      }
+    },
+
+    {
+      "workflow_id": "REC_005",
+      "workflow_name": "Restart Network Adapter",
+      "category": "network",
+      "risk_level": "SAFE",
+      "requires_admin": true,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "NIC reset count > 2/hour",
+        "Packet loss > 5%",
+        "Network adapter shows disconnected"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "disable_nic_power_management",
+          "command": "Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | ForEach-Object { $adapterName = $_.Name; $device = Get-PnpDevice | Where-Object { $_.FriendlyName -like \"*$adapterName*\" }; $device | Disable-PnpDevice -Confirm:$false; Start-Sleep -Seconds 3; $device | Enable-PnpDevice -Confirm:$false }",
+          "expected_output": "Adapter disabled then enabled",
+          "on_failure": "use_netsh_fallback"
+        },
+        {
+          "step": 2,
+          "action": "disable_allow_sleep_power_management",
+          "command": "Get-NetAdapterPowerManagement | Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled",
+          "expected_output": "Power management disabled",
+          "on_failure": "log_and_continue"
+        },
+        {
+          "step": 3,
+          "action": "renew_dhcp",
+          "command": "ipconfig /release && ipconfig /renew",
+          "expected_output": "New IP lease obtained",
+          "on_failure": "log"
+        }
+      ],
+      "verification": "REC_VER_005",
+      "rollback": {
+        "action": "re-enable_power_management",
+        "command": "Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Enabled",
+        "trigger": "battery_life_concerns_flagged"
+      },
+      "plain_english": {
+        "consumer": "EDITH restarted your network adapter and prevented Windows from powering it down — the most common cause of random internet drops.",
+        "technical": "NIC cycled via PnP disable/enable. Power management sleep mode disabled. DHCP lease renewed to restore connectivity."
+      }
+    },
+
+    {
+      "workflow_id": "REC_006",
+      "workflow_name": "Lower CPU Runaway Process Priority",
+      "category": "cpu",
+      "risk_level": "SAFE",
+      "requires_admin": false,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "Single process CPU > 60% sustained > 2min",
+        "System-wide CPU > 95%",
+        "User-visible lag present"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "identify_top_cpu_process",
+          "command": "Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Id, Name, CPU | ConvertTo-Json",
+          "expected_output": "Top CPU consumers listed",
+          "on_failure": "manual_identification"
+        },
+        {
+          "step": 2,
+          "action": "set_below_normal_priority",
+          "command": "Get-Process -Id <pid> | ForEach-Object { $_.PriorityClass = 'BelowNormal' }",
+          "expected_output": "Priority changed to BelowNormal",
+          "on_failure": "attempt_idle_priority"
+        },
+        {
+          "step": 3,
+          "action": "check_if_malware_signature_matches",
+          "command": "Compare process name and path against known malware signatures in security knowledge base",
+          "expected_output": "Clean or flagged",
+          "on_failure": "flag_for_security_review"
+        },
+        {
+          "step": 4,
+          "action": "kill_if_confirmed_malware_or_zero_value_process",
+          "command": "Stop-Process -Id <pid> -Force",
+          "expected_output": "Process terminated",
+          "condition": "only_if_malware_or_approved_for_kill"
+        }
+      ],
+      "verification": "REC_VER_006",
+      "rollback": {
+        "action": "restore_normal_priority",
+        "command": "Get-Process -Id <pid> | ForEach-Object { $_.PriorityClass = 'Normal' }",
+        "trigger": "process_is_critical_and_was_wrongly_deprioritized"
+      },
+      "plain_english": {
+        "consumer": "EDITH slowed down the program eating all your computer's processing power so everything else can work properly.",
+        "technical": "Top CPU consumer identified. PriorityClass set to BelowNormal to yield cycles to other processes. Malware signature check performed."
+      }
+    },
+
+    {
+      "workflow_id": "REC_007",
+      "workflow_name": "Run System File Checker (SFC)",
+      "category": "os_repair",
+      "risk_level": "MODERATE",
+      "requires_admin": true,
+      "requires_reboot": true,
+      "trigger_conditions": [
+        "Multiple Windows service crashes",
+        "BSOD with system file related stop code",
+        "Application crash loops suspected to be DLL related"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "run_sfc_scannow",
+          "command": "sfc /scannow",
+          "expected_output": "Windows Resource Protection found corrupt files and repaired them",
+          "on_failure": "proceed_to_dism"
+        },
+        {
+          "step": 2,
+          "action": "run_dism_restore_health",
+          "command": "DISM /Online /Cleanup-Image /RestoreHealth",
+          "expected_output": "The restore operation completed successfully",
+          "on_failure": "log_and_escalate_to_manual"
+        },
+        {
+          "step": 3,
+          "action": "run_sfc_again_after_dism",
+          "command": "sfc /scannow",
+          "expected_output": "No integrity violations found",
+          "on_failure": "log_persistent_corruption"
+        }
+      ],
+      "verification": "REC_VER_007",
+      "rollback": {
+        "action": "restore_windows_from_recovery_image",
+        "command": "Windows Recovery Environment repair",
+        "trigger": "sfc_unable_to_repair_persistent_corruption"
+      },
+      "plain_english": {
+        "consumer": "EDITH ran Windows' built-in repair tool to fix any corrupted system files that might be causing crashes.",
+        "technical": "SFC /scannow executed to detect and repair corrupt Windows system binaries. DISM RestoreHealth used to replenish component store if SFC repair incomplete."
+      }
+    },
+
+    {
+      "workflow_id": "REC_008",
+      "workflow_name": "Disable and Isolate Faulty Chrome Extension",
+      "category": "application",
+      "risk_level": "SAFE",
+      "requires_admin": false,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "Chrome crash recurs after renderer restart",
+        "Chrome memory leak pattern linked to extension",
+        "Extension host crash confirmed"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "launch_chrome_with_no_extensions",
+          "command": "Start-Process chrome.exe --disable-extensions",
+          "expected_output": "Chrome opens without extensions",
+          "on_failure": "manual_intervention"
+        },
+        {
+          "step": 2,
+          "action": "monitor_stability_5min",
+          "command": "Monitor chrome process RAM and CPU for 5 minutes",
+          "expected_output": "Stable without extensions",
+          "on_failure": "extension_not_the_cause"
+        },
+        {
+          "step": 3,
+          "action": "re-enable_extensions_one_by_one",
+          "command": "Guide user to chrome://extensions to re-enable selectively",
+          "expected_output": "Faulty extension identified",
+          "on_failure": "log"
+        },
+        {
+          "step": 4,
+          "action": "remove_faulty_extension",
+          "command": "chrome://extensions - remove identified extension",
+          "expected_output": "Extension removed",
+          "on_failure": "log"
+        }
+      ],
+      "verification": "REC_VER_008",
+      "rollback": {
+        "action": "restore_all_extensions",
+        "command": "Re-enable extensions if isolation test inconclusive",
+        "trigger": "no_faulty_extension_found"
+      },
+      "plain_english": {
+        "consumer": "EDITH is testing whether one of your Chrome add-ons is causing the crashes by turning them off one at a time.",
+        "technical": "Chrome launched with --disable-extensions flag. Stability baseline established. Extensions re-enabled incrementally to isolate crash-causing extension."
+      }
+    },
+
+    {
+      "workflow_id": "REC_009",
+      "workflow_name": "Emergency Thermal Protection",
+      "category": "thermal",
+      "risk_level": "SAFE",
+      "requires_admin": true,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "CPU temp > 90°C",
+        "GPU temp > 88°C",
+        "Throttle events active"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "switch_power_plan_to_balanced",
+          "command": "powercfg /setactive SCHEME_BALANCED",
+          "expected_output": "Power plan changed to Balanced",
+          "on_failure": "continue"
+        },
+        {
+          "step": 2,
+          "action": "cap_cpu_max_processor_state",
+          "command": "powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 80 && powercfg /setactive SCHEME_CURRENT",
+          "expected_output": "CPU capped at 80% max state",
+          "on_failure": "log"
+        },
+        {
+          "step": 3,
+          "action": "kill_background_cpu_intensive_tasks",
+          "command": "Stop non-essential high-CPU processes identified in REC_006",
+          "expected_output": "Background load reduced",
+          "on_failure": "log"
+        },
+        {
+          "step": 4,
+          "action": "alert_user_ventilation",
+          "command": "Display notification: 'EDITH: Your PC is overheating. Please ensure vents are clear and consider taking a break.'",
+          "expected_output": "Notification sent",
+          "on_failure": "log"
+        }
+      ],
+      "verification": "REC_VER_009",
+      "rollback": {
+        "action": "restore_high_performance_power_plan",
+        "command": "powercfg /setactive SCHEME_MAX",
+        "trigger": "temperature_normalized_and_user_requests_restore"
+      },
+      "plain_english": {
+        "consumer": "Your computer was dangerously hot. EDITH has throttled it down to prevent damage and sent you a warning. Please check that nothing is blocking the vents.",
+        "technical": "Thermal emergency protocol activated. Power plan set to Balanced. Max processor state capped at 80%. Non-essential CPU consumers terminated. User notified."
+      }
+    },
+
+    {
+      "workflow_id": "REC_010",
+      "workflow_name": "Stop Application Crash Loop",
+      "category": "application",
+      "risk_level": "MODERATE",
+      "requires_admin": false,
+      "requires_reboot": false,
+      "trigger_conditions": [
+        "Same process crash count > 3 in 5min",
+        "WER reports > 5/hour for same app",
+        "Crash dump files accumulating"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "kill_crashing_process",
+          "command": "Stop-Process -Name <app_name> -Force -ErrorAction SilentlyContinue",
+          "expected_output": "Process terminated",
+          "on_failure": "log"
+        },
+        {
+          "step": 2,
+          "action": "disable_auto_restart_for_app",
+          "command": "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\<app.exe>' -Name 'Debugger' -Value 'cmd /c exit'",
+          "expected_output": "Auto-restart suppressed",
+          "on_failure": "log"
+        },
+        {
+          "step": 3,
+          "action": "collect_crash_dump",
+          "command": "Copy crash dump from $env:LOCALAPPDATA\\CrashDumps to EDITH diagnostics folder",
+          "expected_output": "Crash dump preserved for analysis",
+          "on_failure": "skip"
+        },
+        {
+          "step": 4,
+          "action": "clear_app_cache_and_temp",
+          "command": "Remove-Item -Path \"$env:LOCALAPPDATA\\<AppName>\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
+          "expected_output": "App cache cleared",
+          "on_failure": "log"
+        },
+        {
+          "step": 5,
+          "action": "attempt_clean_restart",
+          "command": "Start-Process <app_executable>",
+          "expected_output": "App launches without crash",
+          "on_failure": "recommend_reinstall"
+        }
+      ],
+      "verification": "REC_VER_010",
+      "rollback": {
+        "action": "remove_auto_restart_suppression",
+        "command": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\<app.exe>' -Name 'Debugger'",
+        "trigger": "app_repaired_and_restart_needed"
+      },
+      "plain_english": {
+        "consumer": "An app was stuck in a crash-and-restart loop. EDITH broke the cycle, collected information about why it's crashing, and attempted to restart it cleanly.",
+        "technical": "Crash loop detected. Process killed. Auto-restart suppressed via IFEO registry key. Crash dump collected. App cache cleared. Clean restart attempted after cleanup."
+      }
+    }
+  ]
+}

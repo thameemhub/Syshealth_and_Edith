@@ -1,0 +1,142 @@
+{
+  "_meta": {
+    "version": "1.0.0",
+    "scope": "Windows Memory Exhaustion Detection & Recovery",
+    "applicability": "Windows 10, Windows 11 — all editions",
+    "standard": "Microsoft Docs, Windows Sysinternals, SRE field practice"
+  },
+
+  "memory_repairs": [
+
+    {
+      "id": "MEM-001",
+      "issue": "System RAM Exhaustion",
+      "severity": "CRITICAL",
+      "symptoms": [
+        "RAM utilization > 90% sustained for >60 seconds",
+        "Disk activity spikes (pagefile thrashing audible)",
+        "System becomes sluggish or unresponsive",
+        "Applications show 'Not Responding'",
+        "Windows balloon: 'Your computer is low on memory'",
+        "Event ID 2004 Resource-Exhaustion-Detector in System log",
+        "Event ID 20 MemoryDiagnostics-Results if hardware fault"
+      ],
+      "root_causes": [
+        "Single process leaking memory over time",
+        "Too many large applications open simultaneously",
+        "Browser with hundreds of tabs open",
+        "Virtual machine consuming large reserved RAM",
+        "Windows kernel memory leak (rare, driver-related)",
+        "Insufficient physical RAM for current workload"
+      ],
+      "safe_actions": [
+        "Identify top memory consumers and close heaviest apps",
+        "Suspend non-critical background processes",
+        "Clear standby memory list (safe on running system)",
+        "Trigger garbage collection in managed runtimes",
+        "Free memory from Windows SuperFetch/SysMain"
+      ],
+      "risky_actions": [
+        "Kill system processes (LSASS, svchost — system instability)",
+        "Disable pagefile during memory pressure (BSOD risk)",
+        "Crash dump on live system under memory pressure (may fail)"
+      ],
+      "auto_commands": {
+        "check_top_memory_consumers": "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 Name, Id, @{N='MB';E={[Math]::Round($_.WorkingSet64/1MB,1)}}",
+        "check_ram_total_and_free": "Get-CimInstance Win32_OperatingSystem | Select-Object @{N='TotalGB';E={[Math]::Round($_.TotalVisibleMemorySize/1MB,2)}}, @{N='FreeGB';E={[Math]::Round($_.FreePhysicalMemory/1MB,2)}}",
+        "check_pagefile_usage": "Get-CimInstance Win32_PageFileUsage | Select-Object Name, CurrentUsage, AllocatedBaseSize, PeakUsage",
+        "clear_standby_memory": "RAMMap.exe -Ew",
+        "empty_working_sets": "RAMMap.exe -Et",
+        "suspend_process": "pssuspend.exe {process_name}",
+        "kill_heaviest_non_critical": "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 1 | Stop-Process -Force",
+        "check_commit_charge": "Get-CimInstance Win32_OperatingSystem | Select-Object @{N='CommitGB';E={[Math]::Round(($_.TotalVirtualMemorySize - $_.FreeVirtualMemory)/1MB,2)}}"
+      },
+      "thresholds": {
+        "warning": "RAM > 80%",
+        "critical": "RAM > 90%",
+        "emergency": "RAM > 95% + pagefile > 80%"
+      },
+      "verification": [
+        "RAM utilization drops below 80%",
+        "Pagefile activity returns to normal (disk LED not constant)",
+        "System responds to input within 3 seconds",
+        "Event ID 2004 not repeated within 10 minutes"
+      ]
+    },
+
+    {
+      "id": "MEM-002",
+      "issue": "Memory Leak — Process Growing Without Bound",
+      "severity": "HIGH",
+      "symptoms": [
+        "Single process memory grows continuously over hours",
+        "Process memory does not decrease after idle period",
+        "Task Manager shows steadily increasing Working Set",
+        "Memory growth correlates with usage activity",
+        "Perfmon shows Private Bytes growing without bound"
+      ],
+      "root_causes": [
+        "Event listener not being removed after handler registers",
+        "Circular object references preventing GC",
+        "COM object not being released",
+        "Unmanaged memory in native extension not freed",
+        "Cache growing without eviction policy"
+      ],
+      "safe_actions": [
+        "Restart the leaking process",
+        "Schedule periodic automatic restart of affected process",
+        "Reduce session length before restart",
+        "Capture leak profile for developer analysis"
+      ],
+      "auto_commands": {
+        "monitor_memory_growth": "while ($true) { $mem = (Get-Process {appname}).WorkingSet64/1MB; Write-Host \"$(Get-Date -Format 'HH:mm:ss') | Memory: $([Math]::Round($mem,1)) MB\"; Start-Sleep 30 }",
+        "capture_memory_snapshot": "procdump.exe -ma {pid} C:\\Logs\\memleak_dump.dmp",
+        "check_handle_count": "Get-Process {appname} | Select-Object Name, Handles, PM, WS",
+        "check_gdi_objects": "Get-Process {appname} | Select-Object Name, @{N='GDI';E={$_.Modules | Measure-Object | Select-Object -Exp Count}}"
+      },
+      "verification": [
+        "Process memory stable for 30 minutes after action",
+        "No continuous growth trend in Perfmon",
+        "Heap size report (if available) shows stable allocation"
+      ]
+    },
+
+    {
+      "id": "MEM-003",
+      "issue": "Pagefile Exhaustion / Virtual Memory Low",
+      "severity": "CRITICAL",
+      "symptoms": [
+        "Error: 'Your system is low on virtual memory'",
+        "Applications fail to allocate memory and crash",
+        "Pagefile drive disk usage at 100%",
+        "Event ID 19 (pagefile could not be extended)",
+        "System commit charge at or near commit limit"
+      ],
+      "root_causes": [
+        "Pagefile set too small or disabled",
+        "Drive hosting pagefile is full",
+        "Many large processes all active simultaneously",
+        "Physical RAM + pagefile < workload demand"
+      ],
+      "safe_actions": [
+        "Close large applications immediately",
+        "Move pagefile to drive with more space",
+        "Set pagefile to System Managed size"
+      ],
+      "risky_actions": [
+        "Increase pagefile while system is under pressure (brief freeze)",
+        "Move pagefile between drives on live system"
+      ],
+      "auto_commands": {
+        "check_pagefile_location_and_size": "Get-CimInstance Win32_PageFileSetting | Select-Object Name, InitialSize, MaximumSize",
+        "set_system_managed_pagefile": "Set-CimInstance -Query 'SELECT * FROM Win32_PageFileSetting' -Property @{InitialSize=0; MaximumSize=0}",
+        "check_free_disk_for_pagefile": "Get-PSDrive C | Select-Object @{N='FreeMB';E={[Math]::Round($_.Free/1MB)}}"
+      },
+      "verification": [
+        "Virtual memory warning no longer displayed",
+        "Commit charge below 90% of commit limit",
+        "Applications able to launch without memory error"
+      ]
+    }
+  ]
+}

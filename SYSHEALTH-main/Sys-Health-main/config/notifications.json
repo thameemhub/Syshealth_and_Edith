@@ -1,0 +1,11 @@
+{
+  "email_enabled": false,
+  "smtp_host": "smtp.gmail.com",
+  "smtp_port": 587,
+  "smtp_from": "your-app@gmail.com",
+  "smtp_to": "admin@yourcompany.com",
+  "smtp_user": "your-app@gmail.com",
+  "smtp_password": "YOUR_APP_PASSWORD_HERE",
+  "slack_webhook_url": "",
+  "comment": "Set email_enabled to true and fill credentials to enable email alerts. Add Slack webhook URL to enable Slack alerts."
+}
